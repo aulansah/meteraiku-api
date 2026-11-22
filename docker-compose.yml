@@ -1,0 +1,41 @@
+# Lingkungan LOCAL sesuai Phase 6.35/6.37 — terpisah dari
+# development/staging/production, kredensial dev-only.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: meteraiku
+    ports:
+      # host 5433, karena 5432 sering sudah dipakai PostgreSQL yang terinstal langsung di Windows
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d meteraiku"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  minio:
+    # minio/minio di Docker Hub & quay.io sudah tidak bisa di-pull; pakai build Chainguard
+    image: cgr.dev/chainguard/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - miniodata:/data
+
+
+volumes:
+  pgdata:
+  miniodata:

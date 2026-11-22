@@ -1,5 +1,8 @@
 # Lingkungan LOCAL sesuai Phase 6.35/6.37 — terpisah dari
 # development/staging/production, kredensial dev-only.
+#
+#   docker compose up -d                       → infrastruktur saja (go run di host)
+#   docker compose --profile app up -d --build → infrastruktur + API
 services:
   postgres:
     image: postgres:16-alpine
@@ -35,6 +38,26 @@ services:
     volumes:
       - miniodata:/data
 
+  api:
+    profiles: ["app"]
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      minio:
+        condition: service_started
+    environment:
+      ENVIRONMENT: local
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/meteraiku?sslmode=disable
+      REDIS_URL: redis:6379
+      STORAGE_ENDPOINT: minio:9000
+      STORAGE_ACCESS_KEY: minioadmin
+      STORAGE_SECRET_KEY: minioadmin
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
+    ports:
+      - "8080:8080"
 
 volumes:
   pgdata:

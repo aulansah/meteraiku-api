@@ -1,0 +1,38 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Verifikasi Stempel MeteraiKu</title><style>
+:root{--green:#1B4D3E;--green9:#123529;--gold:#C9A24B;--bg:#F7F8F7;--ok:#2E7D4F;--okbg:#E7F3EC;--err:#C1403D;--errbg:#FBEAEA;--tx:#1A1D1B;--tx2:#5C635F;--bd:#E1E4E1}
+*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--tx)}
+.wrap{max-width:420px;margin:0 auto;padding:24px 16px}
+.brand{font-size:12px;letter-spacing:.14em;color:var(--green);font-weight:600;margin-bottom:16px}
+.card{background:#fff;border:1px solid var(--bd);border-radius:16px;padding:20px;box-shadow:0 1px 3px rgba(18,53,41,.08)}
+.badge{display:inline-block;padding:4px 10px;border-radius:999px;font-size:13px;font-weight:600}
+.ok{background:var(--okbg);color:var(--ok)}.bad{background:var(--errbg);color:var(--err)}
+h1{font-size:22px;margin:14px 0 6px}p{color:var(--tx2);font-size:14px;line-height:20px;margin:0 0 8px}
+dl{margin:16px 0 0}dt{font-size:12px;color:var(--tx2)}dd{margin:0 0 12px;font-size:15px;font-weight:500}
+.note{font-size:12px;line-height:17px;color:var(--tx2);margin-top:16px;border-top:1px solid var(--bd);padding-top:12px}
+</style></head><body><div class="wrap">
+<div class="brand">METERAIKU · VERIFIKASI STEMPEL</div>
+<div class="card" id="out" aria-live="polite"><p>Memeriksa kode…</p></div></div>
+<script>
+// Halaman ini disajikan backend di /v/{kode}; API ada di origin yang sama.
+const API = location.origin + '/api/v1';
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const q = location.pathname.split('/').filter(Boolean).pop() || '';
+const out = document.getElementById('out');
+const note = '<div class="note">Halaman ini memeriksa catatan MeteraiKu. Ini bukan pengecekan keabsahan hukum meterai resmi; keabsahan resmi hanya dapat dipastikan lewat sistem penerbit/distributor meterai berlisensi.</div>';
+(async () => {
+  try {
+    const r = await fetch(API + '/verify/' + encodeURIComponent(q));
+    if (r.status === 429) { out.innerHTML = '<span class="badge bad">Coba lagi nanti</span><h1>Terlalu banyak percobaan</h1><p>Tunggu sebentar lalu pindai ulang.</p>' + note; return; }
+    if (!r.ok) { out.innerHTML = '<span class="badge bad">Tidak ditemukan</span><h1>Stempel tidak ditemukan</h1><p>Kode tidak terdaftar di MeteraiKu. Pastikan Anda memindai QR dari dokumen yang benar.</p>' + note; return; }
+    const d = (await r.json()).data;
+    const t = new Date(d.stamped_at).toLocaleString('id-ID', {dateStyle:'long', timeStyle:'short'});
+    out.innerHTML = '<span class="badge ok">✓ Terdaftar</span><h1>Stempel ditemukan</h1><p>Dokumen ini dibubuhi lewat MeteraiKu.</p>'
+      + '<dl><dt>Kode</dt><dd>' + esc(d.code) + '</dd><dt>Waktu pembubuhan</dt><dd>' + esc(t) + '</dd><dt>Halaman</dt><dd>' + esc(d.page_number) + '</dd><dt>Berkas</dt><dd>' + esc(d.file_hint) + '</dd>'
+      + (d.sha256 ? '<dt>Sidik jari berkas (SHA-256)</dt><dd style="font:12px/18px ui-monospace,monospace;word-break:break-all">' + esc(d.sha256) + '</dd>' : '')
+      + '</dl>' + (d.sha256 ? '<p>Untuk memastikan berkas di tangan Anda belum diubah, hitung SHA-256 berkas PDF itu dan cocokkan dengan nilai di atas.</p>' : '') + note;
+  } catch (e) {
+    out.innerHTML = '<span class="badge bad">Tidak terhubung</span><h1>Tidak dapat memeriksa</h1><p>Periksa koneksi internet Anda lalu coba lagi.</p>' + note;
+  }
+})();
+</script></body></html>

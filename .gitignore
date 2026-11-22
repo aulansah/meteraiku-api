@@ -1,0 +1,20 @@
+# Binaries
+/bin/
+*.exe
+*.test
+*.out
+coverage.*
+
+# Env & local data
+.env
+*.local
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Python (tests/e2e)
+__pycache__/
+.venv/

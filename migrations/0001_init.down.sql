@@ -1,0 +1,17 @@
+DROP TABLE IF EXISTS audit_logs;
+DROP TABLE IF EXISTS sessions;
+DROP TABLE IF EXISTS notifications;
+DROP TABLE IF EXISTS stamping_requests;
+DROP TABLE IF EXISTS stamp_positions;
+DROP TABLE IF EXISTS documents;
+DROP TABLE IF EXISTS orders;
+DROP TABLE IF EXISTS wallet_transactions;
+DROP TABLE IF EXISTS wallets;
+DROP TABLE IF EXISTS identity_verifications;
+DROP TABLE IF EXISTS users;
+DROP TYPE IF EXISTS wallet_tx_type;
+DROP TYPE IF EXISTS stamping_status;
+DROP TYPE IF EXISTS document_status;
+DROP TYPE IF EXISTS order_status;
+DROP TYPE IF EXISTS verification_status;
+DROP TYPE IF EXISTS user_status;

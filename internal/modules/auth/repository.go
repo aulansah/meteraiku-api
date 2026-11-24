@@ -18,6 +18,7 @@ import (
 var (
 	ErrPhoneAlreadyRegistered = errors.New("phone_already_registered")
 	ErrInvalidCredentials     = errors.New("invalid_credentials")
+	ErrSuspended              = errors.New("account_suspended")
 )
 
 type Repository struct {
@@ -69,10 +70,10 @@ func (r *Repository) Register(ctx context.Context, phoneNumber, password string)
 // app-nya sempat ditutup sebelum verifikasi selesai (mirip Phase 3.11
 // alternative flow "pengguna kembali setelah lama").
 func (r *Repository) Login(ctx context.Context, phoneNumber, password string) (userID string, err error) {
-	var passwordHash string
+	var passwordHash, status string
 	err = r.pool.QueryRow(ctx,
-		`SELECT id, password_hash FROM users WHERE phone_number = $1`, phoneNumber,
-	).Scan(&userID, &passwordHash)
+		`SELECT id, password_hash, status FROM users WHERE phone_number = $1`, phoneNumber,
+	).Scan(&userID, &passwordHash, &status)
 	if err == pgx.ErrNoRows {
 		return "", ErrInvalidCredentials
 	}
@@ -82,6 +83,10 @@ func (r *Repository) Login(ctx context.Context, phoneNumber, password string) (u
 
 	if err := bcrypt.CompareHashAndPassword([]byte(passwordHash), []byte(password)); err != nil {
 		return "", ErrInvalidCredentials
+	}
+	// Dicek SETELAH password benar, agar status akun tidak bocor ke penebak password.
+	if status == "suspended" {
+		return "", ErrSuspended
 	}
 	return userID, nil
 }
@@ -226,6 +231,7 @@ type Profile struct {
 	ID          string    `json:"id"`
 	PhoneNumber string    `json:"phone_number"`
 	Status      string    `json:"status"`
+	Role        string    `json:"role"`
 	PinSet      bool      `json:"pin_set"`
 	CreatedAt   time.Time `json:"created_at"`
 }
@@ -233,8 +239,8 @@ type Profile struct {
 func (r *Repository) GetProfile(ctx context.Context, userID string) (Profile, error) {
 	var p Profile
 	err := r.pool.QueryRow(ctx, `
-		SELECT id, phone_number, status, pin_hash IS NOT NULL, created_at FROM users WHERE id = $1`, userID,
-	).Scan(&p.ID, &p.PhoneNumber, &p.Status, &p.PinSet, &p.CreatedAt)
+		SELECT id, phone_number, status, role, pin_hash IS NOT NULL, created_at FROM users WHERE id = $1`, userID,
+	).Scan(&p.ID, &p.PhoneNumber, &p.Status, &p.Role, &p.PinSet, &p.CreatedAt)
 	return p, err
 }
 
@@ -256,4 +262,36 @@ func (r *Repository) ResetPassword(ctx context.Context, phoneNumber, newPassword
 		return false, err
 	}
 	return true, r.RevokeAllSessions(ctx, userID)
+}
+
+// EnsureAdmin menyiapkan akun admin: dibuat (status verified, beserta wallet)
+// bila nomor belum terdaftar, atau dinaikkan perannya bila sudah ada.
+// Password akun yang sudah ada TIDAK diubah.
+func (r *Repository) EnsureAdmin(ctx context.Context, phoneNumber, password string) (created bool, err error) {
+	tag, err := r.pool.Exec(ctx, `UPDATE users SET role = 'admin', updated_at = now() WHERE phone_number = $1`, phoneNumber)
+	if err != nil {
+		return false, err
+	}
+	if tag.RowsAffected() > 0 {
+		return false, nil
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return false, err
+	}
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback(ctx)
+	var userID string
+	if err := tx.QueryRow(ctx, `
+		INSERT INTO users (phone_number, password_hash, status, role) VALUES ($1, $2, 'verified', 'admin')
+		RETURNING id`, phoneNumber, string(hash)).Scan(&userID); err != nil {
+		return false, err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO wallets (user_id, balance) VALUES ($1, 0)`, userID); err != nil {
+		return false, err
+	}
+	return true, tx.Commit(ctx)
 }

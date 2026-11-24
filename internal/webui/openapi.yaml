@@ -1,0 +1,980 @@
+openapi: 3.0.3
+info:
+  title: MeteraiKu API
+  version: 0.2.0
+  description: |
+    REST API for MeteraiKu — stamp PDF documents with a verifiable QR proof-of-stamping mark.
+
+    **Envelope.** Successful responses are `{"data": ...}`; list endpoints of the admin module add `meta`.
+    Errors are `{"error": {"code", "message", "correlation_id", "retryable"}}`. Messages are in Bahasa Indonesia
+    and meant for end users; branch on `code`.
+
+    **Auth.** Log in, then send `Authorization: Bearer <access_token>`. Access tokens live 15 minutes; exchange the
+    single-use refresh token at `/auth/refresh`.
+
+    **Local mode** (`ENVIRONMENT=local`): OTP codes are returned as `dev_otp_code`, payments can be simulated, and a
+    default admin `080000000000` / `admin12345` is created.
+
+    The mark embedded by the current (mock) stamping provider is a MeteraiKu proof-of-stamping QR — **not** an
+    official e-Meterai.
+servers:
+  - url: /api/v1
+tags:
+  - name: Auth
+  - name: Identity
+  - name: Wallet
+  - name: Payment
+  - name: Documents
+  - name: Stamping
+  - name: Verification
+  - name: Notifications
+  - name: Admin
+    description: Requires a user with role `admin`.
+
+security:
+  - bearerAuth: []
+
+paths:
+  # ------------------------------------------------------------------ Auth
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Register with phone number and password
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Credentials' }
+      responses:
+        '201':
+          description: Registered; an OTP was sent
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      user_id: { type: string, format: uuid }
+                      status: { type: string, example: unverified }
+                      dev_otp_code: { type: string, description: Local mode only, example: '482913' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /auth/otp/send:
+    post:
+      tags: [Auth]
+      summary: Resend an OTP (30-second cooldown)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone_number]
+              properties:
+                phone_number: { type: string, example: '081234567890' }
+                purpose: { type: string, enum: [register, password_reset], default: register }
+      responses:
+        '200': { $ref: '#/components/responses/OtpSent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429': { $ref: '#/components/responses/TooMany' }
+  /auth/otp/verify:
+    post:
+      tags: [Auth]
+      summary: Verify the registration OTP (status becomes pending_verification)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone_number, otp_code]
+              properties:
+                phone_number: { type: string }
+                otp_code: { type: string, example: '482913' }
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429': { $ref: '#/components/responses/TooMany' }
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Log in (locked for 15 minutes after 5 failures)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Credentials' }
+      responses:
+        '200': { $ref: '#/components/responses/Tokens' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Account suspended (`ACCOUNT_SUSPENDED`), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '423': { description: Too many failed attempts (`ACCOUNT_LOCKED`), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Exchange a refresh token for a new pair (the old one is revoked)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/Tokens' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /auth/password/forgot:
+    post:
+      tags: [Auth]
+      summary: Request a password-reset OTP (always 200, no account enumeration)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone_number]
+              properties:
+                phone_number: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/OtpSent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429': { $ref: '#/components/responses/TooMany' }
+  /auth/password/reset:
+    post:
+      tags: [Auth]
+      summary: Reset password with OTP (revokes all sessions)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone_number, otp_code, new_password]
+              properties:
+                phone_number: { type: string }
+                otp_code: { type: string }
+                new_password: { type: string, minLength: 8, maxLength: 72 }
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /me:
+    get:
+      tags: [Auth]
+      summary: Current account
+      responses:
+        '200':
+          description: Profile
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Profile' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /auth/pin/setup:
+    post:
+      tags: [Auth]
+      summary: Set the 6-digit transaction PIN (identity must be verified)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pin]
+              properties:
+                pin: { type: string, pattern: '^[0-9]{6}$' }
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Revoke this refresh token (empty body revokes all sessions)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                refresh_token: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+
+  # ------------------------------------------------------------------ Identity
+  /identity/verify:
+    post:
+      tags: [Identity]
+      summary: Submit KTP and selfie photos (JPEG/PNG, ≤ 5 MB each)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [ktp_image, selfie_image]
+              properties:
+                ktp_image: { type: string, format: binary }
+                selfie_image: { type: string, format: binary }
+      responses:
+        '201':
+          description: Submitted; `approved` immediately when auto-approve is on, otherwise `in_review`
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      verification_id: { type: string, format: uuid }
+                      status: { type: string, enum: [approved, in_review] }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: '`ALREADY_VERIFIED` or `REVIEW_PENDING`', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /identity/status:
+    get:
+      tags: [Identity]
+      summary: Account status and latest verification result
+      responses:
+        '200':
+          description: Status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      status: { $ref: '#/components/schemas/UserStatus' }
+                      verification_status: { type: string, nullable: true, enum: [submitted, in_review, approved, rejected] }
+                      rejection_reason: { type: string, nullable: true }
+
+  # ------------------------------------------------------------------ Wallet
+  /wallet/balance:
+    get:
+      tags: [Wallet]
+      summary: Stamp credit balance (in stamps, not rupiah)
+      responses:
+        '200':
+          description: Balance
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      balance: { type: integer, example: 5 }
+                      reserved_balance: { type: integer, example: 0 }
+                      unit: { type: string, example: e-meterai }
+  /wallet/history:
+    get:
+      tags: [Wallet]
+      summary: Purchases, uses and refunds (latest 50)
+      responses:
+        '200':
+          description: History
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string, format: uuid }
+                        type: { type: string, enum: [purchase, reserve, release] }
+                        amount: { type: integer, example: -1 }
+                        reference_type: { type: string }
+                        created_at: { type: string, format: date-time }
+
+  # ------------------------------------------------------------------ Payment
+  /orders:
+    post:
+      tags: [Payment]
+      summary: Create an order (idempotent; price computed by the server)
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [quantity]
+              properties:
+                quantity: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        '201': { $ref: '#/components/responses/OrderResponse' }
+        '200': { $ref: '#/components/responses/OrderResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /orders/{id}/pay:
+    post:
+      tags: [Payment]
+      summary: Choose a payment method and get payment instructions
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [payment_method]
+              properties:
+                payment_method: { type: string, enum: [virtual_account, qris, ewallet] }
+      responses:
+        '200':
+          description: Pending payment
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      payment_instruction: { type: string, example: '8888a1b2c3d4' }
+                      total_amount: { type: integer, example: 22000 }
+                      status: { type: string, example: pending }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /orders/{id}/status:
+    get:
+      tags: [Payment]
+      summary: Poll order status (expires after 1 hour)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { $ref: '#/components/responses/OrderStatus' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /orders/{id}/dev-simulate-payment:
+    post:
+      tags: [Payment]
+      summary: Simulate the provider's confirmation (local mode only)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                result: { type: string, enum: [success, failed], default: success }
+      responses:
+        '200': { $ref: '#/components/responses/OrderStatus' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /webhooks/payment-callback:
+    post:
+      tags: [Payment]
+      summary: Payment provider callback (HMAC-SHA256 signed)
+      security: []
+      parameters:
+        - in: header
+          name: X-Signature
+          required: true
+          schema: { type: string }
+          description: hex(HMAC-SHA256(raw body, PAYMENT_WEBHOOK_SECRET))
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [provider_reference_id, status]
+              properties:
+                provider_reference_id: { type: string }
+                status: { type: string, enum: [success, failed] }
+      responses:
+        '200': { description: Processed (idempotent) }
+        '400': { description: Malformed payload }
+        '401': { description: Invalid signature }
+
+  # ------------------------------------------------------------------ Documents
+  /documents:
+    post:
+      tags: [Documents]
+      summary: Upload a PDF (≤ 10 MB, ≤ 200 pages; validated by content)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '201': { $ref: '#/components/responses/DocumentResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '413': { description: '`FILE_TOO_LARGE`' }
+        '415': { description: '`UNSUPPORTED_FORMAT`' }
+        '422': { description: '`CORRUPT_PDF` or `TOO_MANY_PAGES`' }
+    get:
+      tags: [Documents]
+      summary: List own documents (latest 50)
+      parameters:
+        - in: query
+          name: status
+          schema: { $ref: '#/components/schemas/DocumentStatus' }
+      responses:
+        '200':
+          description: Documents
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Document' } }
+  /documents/{id}:
+    get:
+      tags: [Documents]
+      summary: Document detail (includes public_code once stamped)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { $ref: '#/components/responses/DocumentResponse' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /documents/{id}/file:
+    get:
+      tags: [Documents]
+      summary: Download the stamped (default) or original PDF
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - in: query
+          name: variant
+          schema: { type: string, enum: [stamped, original], default: stamped }
+      responses:
+        '200':
+          description: PDF
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /documents/{id}/preview:
+    get:
+      tags: [Documents]
+      summary: Short-lived signed URL to the original (10 minutes)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Signed URL
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      signed_url: { type: string, format: uri }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ------------------------------------------------------------------ Stamping
+  /documents/{documentID}/stamp-position:
+    post:
+      tags: [Stamping]
+      summary: Save the stamp position (normalized 0..1, top-left origin)
+      parameters: [{ $ref: '#/components/parameters/DocumentID' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [page_number, x, y, width, height]
+              properties:
+                page_number: { type: integer, minimum: 1 }
+                x: { type: number, minimum: 0, maximum: 1, example: 0.08 }
+                y: { type: number, minimum: 0, maximum: 1, example: 0.68 }
+                width: { type: number, example: 0.22 }
+                height: { type: number, example: 0.2 }
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      stamp_position_id: { type: string, format: uuid }
+                      is_valid: { type: boolean }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { description: '`POSITION_OVERLAPS_SIGNATURE` or out of page' }
+  /documents/{documentID}/stamp:
+    post:
+      tags: [Stamping]
+      summary: Stamp the document (PIN + Idempotency-Key; costs 1 credit)
+      parameters:
+        - $ref: '#/components/parameters/DocumentID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [stamp_position_id, pin]
+              properties:
+                stamp_position_id: { type: string, format: uuid }
+                pin: { type: string, example: '246810' }
+      responses:
+        '200': { $ref: '#/components/responses/StampResult' }
+        '202': { description: Accepted by an asynchronous provider (`processing`) }
+        '400': { description: '`PIN_INCORRECT` or missing Idempotency-Key' }
+        '402': { description: '`INSUFFICIENT_BALANCE`' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: '`DOCUMENT_ALREADY_STAMPED` or `IDEMPOTENCY_KEY_REUSED`' }
+        '423': { description: '`PIN_LOCKED`' }
+        '503': { description: '`PROVIDER_UNAVAILABLE` — credit was released' }
+  /documents/{documentID}/stamp-status:
+    get:
+      tags: [Stamping]
+      summary: Latest stamping result
+      parameters: [{ $ref: '#/components/parameters/DocumentID' }]
+      responses:
+        '200': { $ref: '#/components/responses/StampResult' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ------------------------------------------------------------------ Verification
+  /verify/{code}:
+    get:
+      tags: [Verification]
+      summary: Public stamp record behind a QR code (rate limited)
+      security: []
+      parameters:
+        - in: path
+          name: code
+          required: true
+          schema: { type: string, example: MKU-7K2P-9QXA-4DMW }
+      responses:
+        '200':
+          description: Registered stamp
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      code: { type: string }
+                      valid: { type: boolean }
+                      stamped_at: { type: string, format: date-time }
+                      page_number: { type: integer }
+                      file_hint: { type: string, example: kon***.pdf }
+                      sha256: { type: string, nullable: true }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooMany' }
+
+  # ------------------------------------------------------------------ Notifications
+  /notifications:
+    get:
+      tags: [Notifications]
+      summary: Latest notifications with unread count
+      responses:
+        '200':
+          description: Notifications
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string, format: uuid }
+                        type: { type: string, example: stamping }
+                        title: { type: string }
+                        body: { type: string }
+                        read_at: { type: string, format: date-time, nullable: true }
+                        created_at: { type: string, format: date-time }
+                  meta:
+                    type: object
+                    properties:
+                      unread_count: { type: integer }
+  /notifications/read-all:
+    patch:
+      tags: [Notifications]
+      summary: Mark all notifications as read
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+
+  # ------------------------------------------------------------------ Admin
+  /admin/stats:
+    get:
+      tags: [Admin]
+      summary: Dashboard figures
+      responses:
+        '200':
+          description: Stats
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/AdminStats' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/users:
+    get:
+      tags: [Admin]
+      summary: Users with balance and document count
+      parameters:
+        - in: query
+          name: q
+          schema: { type: string }
+          description: Phone number contains
+        - in: query
+          name: status
+          schema: { $ref: '#/components/schemas/UserStatus' }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200': { $ref: '#/components/responses/AdminList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/users/{id}/suspend:
+    post:
+      tags: [Admin]
+      summary: Suspend an account and revoke its sessions
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: '`CANNOT_SUSPEND_ADMIN`' }
+  /admin/users/{id}/activate:
+    post:
+      tags: [Admin]
+      summary: Reactivate a suspended account
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: '`INVALID_STATE` — account is not suspended' }
+  /admin/identity-verifications:
+    get:
+      tags: [Admin]
+      summary: Identity submissions (pending first)
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string, enum: [pending, submitted, in_review, approved, rejected] }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200': { $ref: '#/components/responses/AdminList' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/identity-verifications/{id}/ktp:
+    get:
+      tags: [Admin]
+      summary: KTP photo of a submission
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { $ref: '#/components/responses/Image' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /admin/identity-verifications/{id}/selfie:
+    get:
+      tags: [Admin]
+      summary: Selfie photo of a submission
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { $ref: '#/components/responses/Image' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /admin/identity-verifications/{id}/approve:
+    post:
+      tags: [Admin]
+      summary: Approve a pending submission (account becomes verified)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: '`INVALID_STATE` — already reviewed' }
+  /admin/identity-verifications/{id}/reject:
+    post:
+      tags: [Admin]
+      summary: Reject a pending submission with a reason (user may resubmit)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 5, maxLength: 300 }
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: '`INVALID_STATE` — already reviewed' }
+  /admin/orders:
+    get:
+      tags: [Admin]
+      summary: All orders
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string, enum: [created, pending, success, failed, expired] }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200': { $ref: '#/components/responses/AdminList' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/stamps:
+    get:
+      tags: [Admin]
+      summary: All stamping requests
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string, enum: [submitted, processing, success, failed] }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200': { $ref: '#/components/responses/AdminList' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    Id:
+      in: path
+      name: id
+      required: true
+      schema: { type: string, format: uuid }
+    DocumentID:
+      in: path
+      name: documentID
+      required: true
+      schema: { type: string, format: uuid }
+    IdempotencyKey:
+      in: header
+      name: Idempotency-Key
+      required: true
+      schema: { type: string, minLength: 8, maxLength: 128, pattern: '^[A-Za-z0-9_\-:.]+$' }
+      description: One key per user intent; retries with the same key return the original result.
+    Limit:
+      in: query
+      name: limit
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    Offset:
+      in: query
+      name: offset
+      schema: { type: integer, minimum: 0, default: 0 }
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code: { type: string, example: INSUFFICIENT_BALANCE }
+            message: { type: string, example: Saldo e-Meterai Anda tidak cukup }
+            correlation_id: { type: string }
+            retryable: { type: boolean }
+    Credentials:
+      type: object
+      required: [phone_number, password]
+      properties:
+        phone_number: { type: string, pattern: '^\+?[0-9]{10,15}$', example: '081234567890' }
+        password: { type: string, minLength: 8, maxLength: 72, example: rahasia123 }
+    UserStatus:
+      type: string
+      enum: [unverified, pending_verification, verified, rejected, suspended]
+    Profile:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        phone_number: { type: string }
+        status: { $ref: '#/components/schemas/UserStatus' }
+        role: { type: string, enum: [user, admin] }
+        pin_set: { type: boolean }
+        created_at: { type: string, format: date-time }
+    Order:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        quantity: { type: integer }
+        unit_price: { type: integer, example: 10000 }
+        service_fee: { type: integer, example: 2000 }
+        total_amount: { type: integer, example: 22000 }
+        status: { type: string, enum: [created, pending, success, failed, expired] }
+    DocumentStatus:
+      type: string
+      enum: [uploaded, validated, rejected, ready_for_stamping, stamping_in_progress, completed, failed]
+    Document:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        file_name: { type: string }
+        file_size: { type: integer }
+        page_count: { type: integer }
+        status: { $ref: '#/components/schemas/DocumentStatus' }
+        is_stamped: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        public_code: { type: string, nullable: true }
+        stamped_sha256: { type: string, nullable: true }
+    StampResult:
+      type: object
+      properties:
+        stamping_request_id: { type: string, format: uuid }
+        status: { type: string, enum: [submitted, processing, success, failed] }
+        verification_code: { type: string, nullable: true }
+        public_code: { type: string, nullable: true, example: MKU-7K2P-9QXA-4DMW }
+        verify_url: { type: string, format: uri }
+        failure_reason: { type: string, nullable: true }
+    AdminStats:
+      type: object
+      properties:
+        users: { type: integer }
+        verified_users: { type: integer }
+        pending_reviews: { type: integer }
+        suspended_users: { type: integer }
+        paid_orders: { type: integer }
+        revenue: { type: integer, description: Rupiah }
+        credits_sold: { type: integer }
+        documents: { type: integer }
+        stamps_succeeded: { type: integer }
+        stamps_failed: { type: integer }
+        stamps_last_7_days: { type: integer }
+        credits_outstanding: { type: integer }
+
+  responses:
+    Ok:
+      description: OK
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data: { type: object }
+    OtpSent:
+      description: OTP sent
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data:
+                type: object
+                properties:
+                  sent: { type: boolean }
+                  dev_otp_code: { type: string, description: Local mode only }
+    Tokens:
+      description: Token pair
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data:
+                type: object
+                properties:
+                  access_token: { type: string }
+                  refresh_token: { type: string }
+                  expires_in: { type: integer, example: 900 }
+    OrderResponse:
+      description: Order (201 created, 200 existing for the same Idempotency-Key)
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data: { $ref: '#/components/schemas/Order' }
+    OrderStatus:
+      description: Order status
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data:
+                type: object
+                properties:
+                  status: { type: string }
+                  quantity: { type: integer }
+                  total_amount: { type: integer }
+    DocumentResponse:
+      description: Document
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data: { $ref: '#/components/schemas/Document' }
+    StampResult:
+      description: Stamping result
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data: { $ref: '#/components/schemas/StampResult' }
+    AdminList:
+      description: Paginated list
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data: { type: array, items: { type: object } }
+              meta:
+                type: object
+                properties:
+                  total: { type: integer }
+                  limit: { type: integer }
+                  offset: { type: integer }
+    Image:
+      description: JPEG or PNG
+      content:
+        image/jpeg:
+          schema: { type: string, format: binary }
+        image/png:
+          schema: { type: string, format: binary }
+    BadRequest:
+      description: Validation error
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Unauthorized:
+      description: Missing, invalid or expired credentials
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Forbidden:
+      description: Not allowed (e.g. identity not verified, not an admin)
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    NotFound:
+      description: Not found (also returned for resources owned by someone else)
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Conflict:
+      description: Conflict with the current state
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    TooMany:
+      description: Rate limited
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }

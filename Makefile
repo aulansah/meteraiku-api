@@ -1,4 +1,4 @@
-.PHONY: run build test vet e2e e2e-deps infra infra-down docker
+.PHONY: run build test vet e2e e2e-all e2e-deps infra infra-down docker
 
 run:            ## Jalankan API (butuh `make infra`)
 	go run ./cmd/api
@@ -13,10 +13,13 @@ vet:
 	go vet ./...
 
 e2e-deps:
-	pip install requests pymupdf opencv-contrib-python-headless
+	pip install requests pymupdf opencv-contrib-python-headless openapi-spec-validator
 
 e2e:            ## Uji end-to-end terhadap API yang sedang berjalan
 	python tests/e2e.py
+
+e2e-all: build  ## Semua suite e2e (happy path, admin, kegagalan) — sama dengan CI
+	./scripts/run-e2e.sh
 
 infra:          ## Postgres, Redis, MinIO
 	docker compose up -d

@@ -7,16 +7,20 @@ import "context"
 // bergantung pada interface ini.
 type IdentityVerifier interface {
 	Submit(ctx context.Context, ktpImageURL, selfieImageURL string) (referenceID string, err error)
+	// CheckStatus: "approved" | "rejected" | "in_review".
 	CheckStatus(ctx context.Context, referenceID string) (status string, err error)
 }
 
-// MockIdentityVerifier — auto-approve untuk development/testing SELAMA
-// vendor belum dipilih. TIDAK untuk produksi — di dunia nyata verifikasi
-// KTP butuh review manusia/AI dari pihak ketiga, tidak bisa instan.
-type MockIdentityVerifier struct{}
+// MockIdentityVerifier — pengganti sementara SELAMA vendor belum dipilih.
+// autoApprove=true menyetujui seketika (praktis untuk pengembangan);
+// false membiarkan pengajuan "in_review" sampai admin meninjaunya.
+// TIDAK untuk produksi.
+type MockIdentityVerifier struct {
+	autoApprove bool
+}
 
-func NewMockIdentityVerifier() *MockIdentityVerifier {
-	return &MockIdentityVerifier{}
+func NewMockIdentityVerifier(autoApprove bool) *MockIdentityVerifier {
+	return &MockIdentityVerifier{autoApprove: autoApprove}
 }
 
 func (m *MockIdentityVerifier) Submit(ctx context.Context, ktpImageURL, selfieImageURL string) (string, error) {
@@ -24,5 +28,8 @@ func (m *MockIdentityVerifier) Submit(ctx context.Context, ktpImageURL, selfieIm
 }
 
 func (m *MockIdentityVerifier) CheckStatus(ctx context.Context, referenceID string) (string, error) {
-	return "approved", nil // mock: selalu langsung disetujui
+	if m.autoApprove {
+		return "approved", nil
+	}
+	return "in_review", nil
 }

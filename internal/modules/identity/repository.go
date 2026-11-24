@@ -2,6 +2,8 @@ package identity
 
 import (
 	"context"
+	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -10,6 +12,12 @@ import (
 )
 
 const BucketIdentity = "identity-documents" // bucket terpisah, akses lebih ketat (Phase 6.15)
+
+var (
+	ErrAlreadyVerified = errors.New("already_verified")
+	ErrReviewPending   = errors.New("review_pending")
+	ErrNotAllowed      = errors.New("account_not_allowed")
+)
 
 type Repository struct {
 	pool     *pgxpool.Pool
@@ -21,69 +29,103 @@ func NewRepository(pool *pgxpool.Pool, storage providers.ObjectStorage, verifier
 	return &Repository{pool: pool, storage: storage, verifier: verifier}
 }
 
-// Submit — FR-009. Upload KTP+selfie ke storage, kirim ke provider,
-// simpan status. Status user TIDAK langsung 'verified' di sini —
-// menunggu hasil (sync mock atau async webhook di dunia nyata).
-func (r *Repository) Submit(ctx context.Context, userID string, ktpData, selfieData []byte) (verificationID string, err error) {
-	ktpKey := userID + "/ktp.jpg"
-	selfieKey := userID + "/selfie.jpg"
+// Image — foto yang diunggah beserta jenisnya (image/jpeg | image/png).
+type Image struct {
+	Data        []byte
+	ContentType string
+}
 
-	if err := r.storage.Upload(ctx, BucketIdentity, ktpKey, ktpData, "image/jpeg"); err != nil {
-		return "", err
+func ext(ct string) string {
+	if ct == "image/png" {
+		return ".png"
 	}
-	if err := r.storage.Upload(ctx, BucketIdentity, selfieKey, selfieData, "image/jpeg"); err != nil {
-		return "", err
+	return ".jpg"
+}
+
+// Submit — FR-009. Unggah KTP+selfie ke storage, kirim ke penyedia, simpan
+// pengajuan. Status akun TIDAK langsung 'verified' kecuali penyedia
+// menyetujui seketika; selain itu menunggu tinjauan (admin / webhook vendor).
+func (r *Repository) Submit(ctx context.Context, userID string, ktp, selfie Image) (verificationID, status string, err error) {
+	var userStatus string
+	var pending bool
+	if err := r.pool.QueryRow(ctx, `
+		SELECT u.status,
+		       EXISTS (SELECT 1 FROM identity_verifications iv
+		               WHERE iv.user_id = u.id AND iv.status IN ('submitted','in_review'))
+		FROM users u WHERE u.id = $1`, userID).Scan(&userStatus, &pending); err != nil {
+		return "", "", err
+	}
+	switch {
+	case userStatus == "verified":
+		return "", "", ErrAlreadyVerified
+	case userStatus == "suspended" || userStatus == "unverified":
+		return "", "", ErrNotAllowed
+	case pending:
+		return "", "", ErrReviewPending
+	}
+
+	stamp := time.Now().Format("20060102T150405")
+	ktpKey := userID + "/" + stamp + "-ktp" + ext(ktp.ContentType)
+	selfieKey := userID + "/" + stamp + "-selfie" + ext(selfie.ContentType)
+	if err := r.storage.Upload(ctx, BucketIdentity, ktpKey, ktp.Data, ktp.ContentType); err != nil {
+		return "", "", err
+	}
+	if err := r.storage.Upload(ctx, BucketIdentity, selfieKey, selfie.Data, selfie.ContentType); err != nil {
+		return "", "", err
 	}
 
 	providerRef, err := r.verifier.Submit(ctx, ktpKey, selfieKey)
 	if err != nil {
-		return "", err
+		return "", "", err
+	}
+	status = "in_review"
+	if s, err := r.verifier.CheckStatus(ctx, providerRef); err == nil && s == "approved" {
+		status = "approved"
 	}
 
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	defer tx.Rollback(ctx)
 
-	err = tx.QueryRow(ctx, `
+	if err := tx.QueryRow(ctx, `
 		INSERT INTO identity_verifications (user_id, ktp_image_url, selfie_image_url, status, provider_reference_id)
-		VALUES ($1, $2, $3, 'submitted', $4)
-		RETURNING id`, userID, ktpKey, selfieKey, providerRef,
-	).Scan(&verificationID)
-	if err != nil {
-		return "", err
+		VALUES ($1, $2, $3, $4, $5)
+		RETURNING id`, userID, ktpKey, selfieKey, status, providerRef,
+	).Scan(&verificationID); err != nil {
+		return "", "", err
 	}
+	userNext := "pending_verification"
+	if status == "approved" {
+		userNext = "verified"
+	}
+	if _, err := tx.Exec(ctx, `UPDATE users SET status = $1, updated_at = now() WHERE id = $2`, userNext, userID); err != nil {
+		return "", "", err
+	}
+	return verificationID, status, tx.Commit(ctx)
+}
 
-	if _, err := tx.Exec(ctx, `UPDATE users SET status = 'pending_verification', updated_at = now() WHERE id = $1`, userID); err != nil {
-		return "", err
-	}
-
-	// Untuk MockIdentityVerifier: langsung cek status sinkron dan
-	// finalisasi jika sudah approved (mensimulasikan proses instan
-	// khusus untuk development — provider nyata akan async via webhook).
-	status, err := r.verifier.CheckStatus(ctx, providerRef)
-	if err == nil && status == "approved" {
-		if _, err := tx.Exec(ctx, `UPDATE identity_verifications SET status = 'approved', updated_at = now() WHERE id = $1`, verificationID); err != nil {
-			return "", err
-		}
-		if _, err := tx.Exec(ctx, `UPDATE users SET status = 'verified', updated_at = now() WHERE id = $1`, userID); err != nil {
-			return "", err
-		}
-	}
-
-	if err := tx.Commit(ctx); err != nil {
-		return "", err
-	}
-	return verificationID, nil
+// Status — status akun + pengajuan terakhir (untuk menampilkan alasan penolakan).
+type Status struct {
+	Status             string  `json:"status"`
+	VerificationStatus *string `json:"verification_status"`
+	RejectionReason    *string `json:"rejection_reason"`
 }
 
 // GetStatus — FR-010.
-func (r *Repository) GetStatus(ctx context.Context, userID string) (string, error) {
-	var status string
-	err := r.pool.QueryRow(ctx, `SELECT status FROM users WHERE id = $1`, userID).Scan(&status)
-	if err == pgx.ErrNoRows {
-		return "", err
+func (r *Repository) GetStatus(ctx context.Context, userID string) (Status, error) {
+	var s Status
+	err := r.pool.QueryRow(ctx, `
+		SELECT u.status, iv.status::text, iv.rejection_reason
+		FROM users u
+		LEFT JOIN LATERAL (
+			SELECT status, rejection_reason FROM identity_verifications
+			WHERE user_id = u.id ORDER BY created_at DESC LIMIT 1
+		) iv ON true
+		WHERE u.id = $1`, userID).Scan(&s.Status, &s.VerificationStatus, &s.RejectionReason)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return s, err
 	}
-	return status, err
+	return s, err
 }

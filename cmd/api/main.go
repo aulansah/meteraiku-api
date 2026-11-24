@@ -87,7 +87,7 @@ func main() {
 	stampingHandler := stamping.NewHandler(stamping.NewRepository(pool), walletRepo, authRepo, pinLimiter,
 		stampingProvider, storage, notificationRepo, cfg.PublicBaseURL)
 
-	identityHandler := identity.NewHandler(identity.NewRepository(pool, storage, providers.NewMockIdentityVerifier()))
+	identityHandler := identity.NewHandler(identity.NewRepository(pool, storage, providers.NewMockIdentityVerifier(cfg.IdentityAutoApprove)))
 
 	paymentHandler := payment.NewHandler(payment.NewRepository(pool, walletRepo),
 		providers.NewMockPaymentProcessor(cfg.WebhookSecret), notificationRepo, cfg.IsLocal())

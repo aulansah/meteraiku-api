@@ -30,6 +30,14 @@ type Config struct {
 	MigrationsDir string
 	// StampingProvider: "mock" (bawaan) atau "mock-fail" (selalu gagal; hanya local).
 	StampingProvider string
+	// IdentityAutoApprove: penyedia e-KYC tiruan langsung menyetujui. false =
+	// pengajuan menunggu tinjauan admin di panel web.
+	IdentityAutoApprove bool
+	// AdminPhone/AdminPassword: akun admin yang disiapkan saat start. Di
+	// lingkungan local ada nilai bawaan; di lingkungan lain wajib diisi
+	// sendiri (kosong = tidak membuat admin).
+	AdminPhone    string
+	AdminPassword string
 }
 
 // IsLocal: fitur bantu pengembangan (OTP di response, simulasi pembayaran)
@@ -54,7 +62,13 @@ func Load() Config {
 		WebhookSecret: getEnv("PAYMENT_WEBHOOK_SECRET", "dev-webhook-secret"),
 		MigrationsDir: getEnv("MIGRATIONS_DIR", "migrations"),
 
-		StampingProvider: getEnv("STAMPING_PROVIDER", "mock"),
+		StampingProvider:    getEnv("STAMPING_PROVIDER", "mock"),
+		IdentityAutoApprove: getEnv("IDENTITY_AUTO_APPROVE", "true") == "true",
+		AdminPhone:          os.Getenv("ADMIN_PHONE"),
+		AdminPassword:       os.Getenv("ADMIN_PASSWORD"),
+	}
+	if c.IsLocal() && c.AdminPhone == "" {
+		c.AdminPhone, c.AdminPassword = "080000000000", "admin12345"
 	}
 	return c
 }
@@ -69,6 +83,9 @@ func (c Config) Validate() error {
 	}
 	if c.WebhookSecret == "dev-webhook-secret" {
 		return errConfig("PAYMENT_WEBHOOK_SECRET wajib diisi di luar lingkungan local")
+	}
+	if c.AdminPhone != "" && len(c.AdminPassword) < 12 {
+		return errConfig("ADMIN_PASSWORD minimal 12 karakter di luar lingkungan local")
 	}
 	return nil
 }

@@ -2,8 +2,10 @@ package middleware
 
 import (
 	"context"
+	"log"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 )
@@ -18,9 +20,16 @@ func unauthorized(w http.ResponseWriter, r *http.Request, msg string) {
 	w.Write([]byte(`{"error":{"code":"UNAUTHORIZED","message":"` + msg + `","correlation_id":"` + GetCorrelationID(r.Context()) + `","retryable":false}}`))
 }
 
+// RevocationChecker memeriksa apakah access token pengguna sudah dicabut
+// (mis. akun ditangguhkan admin). Implementasi: internal/revocation.
+type RevocationChecker interface {
+	IsRevoked(ctx context.Context, userID string, issuedAt time.Time) (bool, error)
+}
+
 // Auth memvalidasi Bearer JWT sesuai Phase 6.23. Hanya menerima token
 // HS256 bertipe "access" — refresh token TIDAK bisa dipakai memanggil API.
-func Auth(jwtSecret string) func(http.Handler) http.Handler {
+// Bila revoked tidak nil, token yang sudah dicabut ditolak walau belum kedaluwarsa.
+func Auth(jwtSecret string, revoked RevocationChecker) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			authHeader := r.Header.Get("Authorization")
@@ -46,6 +55,23 @@ func Auth(jwtSecret string) func(http.Handler) http.Handler {
 			if typ, _ := claims["typ"].(string); typ != "access" || userID == "" {
 				unauthorized(w, r, "Token tidak valid")
 				return
+			}
+
+			if revoked != nil {
+				iat, _ := claims.GetIssuedAt()
+				issued := time.Time{}
+				if iat != nil {
+					issued = iat.Time
+				}
+				isRevoked, err := revoked.IsRevoked(r.Context(), userID, issued)
+				if err != nil {
+					// Gagal terbuka: Redis yang tidak tersedia tidak boleh mematikan
+					// seluruh API. Token tetap dibatasi umur 15 menit.
+					log.Printf("revocation check gagal: %v", err)
+				} else if isRevoked {
+					unauthorized(w, r, "Sesi telah diakhiri")
+					return
+				}
 			}
 
 			ctx := context.WithValue(r.Context(), UserIDKey, userID)

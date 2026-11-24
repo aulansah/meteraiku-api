@@ -100,7 +100,10 @@ def main():
     print("== Tangguhkan & aktifkan")
     uid = users["data"][0]["id"]
     kept = u.refresh
+    old_headers = dict(u.h)
+    check("access token masih berlaku sebelum ditangguhkan", requests.get(API + "/me", headers=old_headers).status_code == 200)
     check("tangguhkan", A("POST", f"/users/{uid}/suspend").status_code == 200)
+    check("access token lama langsung ditolak", requests.get(API + "/wallet/balance", headers=old_headers).status_code == 401)
     check("login ditolak: ACCOUNT_SUSPENDED", code(u.login()) == "ACCOUNT_SUSPENDED")
     check("sesi dicabut", requests.post(API + "/auth/refresh", json={"refresh_token": kept}).status_code == 401)
     check("password salah tidak membocorkan status", code(u.login("salah-sekali")) == "INVALID_CREDENTIALS")

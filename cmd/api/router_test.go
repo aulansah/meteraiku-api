@@ -40,7 +40,7 @@ func codeRoutes(t *testing.T) []string {
 		payment:      payment.NewHandler(nil, nil, nil, true), // devMode: rute simulasi ikut terdaftar
 		identity:     identity.NewHandler(nil),
 		notification: notification.NewHandler(nil),
-		admin:        admin.NewHandler(nil, nil, nil),
+		admin:        admin.NewHandler(nil, nil, nil, nil),
 	}
 	router := newRouter(cfg, h, func(context.Context) error { return nil }).(chi.Routes)
 

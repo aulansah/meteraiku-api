@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -18,14 +19,21 @@ import (
 	"meteraiku-backend/internal/providers"
 )
 
+// TokenRevoker membatalkan access token yang masih berlaku milik pengguna.
+type TokenRevoker interface {
+	RevokeUser(ctx context.Context, userID string) error
+	Restore(ctx context.Context, userID string) error
+}
+
 type Handler struct {
 	repo          *Repository
 	storage       providers.ObjectStorage
 	notifications *notification.Repository
+	revoker       TokenRevoker
 }
 
-func NewHandler(repo *Repository, storage providers.ObjectStorage, notifications *notification.Repository) *Handler {
-	return &Handler{repo: repo, storage: storage, notifications: notifications}
+func NewHandler(repo *Repository, storage providers.ObjectStorage, notifications *notification.Repository, revoker TokenRevoker) *Handler {
+	return &Handler{repo: repo, storage: storage, notifications: notifications, revoker: revoker}
 }
 
 // RegisterRoutes — dipasang di dalam grup Auth; RequireAdmin menolak non-admin dengan 403.
@@ -160,6 +168,14 @@ func (h *Handler) suspend(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
+	// Refresh token sudah dihapus oleh Suspend; access token yang masih
+	// berlaku dicabut di sini agar penangguhan langsung berlaku.
+	if h.revoker != nil {
+		if err := h.revoker.RevokeUser(r.Context(), id); err != nil {
+			h.fail(w, r, err)
+			return
+		}
+	}
 	writeData(w, http.StatusOK, map[string]any{"status": "suspended"})
 }
 
@@ -172,6 +188,12 @@ func (h *Handler) activate(w http.ResponseWriter, r *http.Request) {
 	if err := h.repo.Activate(r.Context(), id); err != nil {
 		h.fail(w, r, err)
 		return
+	}
+	if h.revoker != nil {
+		if err := h.revoker.Restore(r.Context(), id); err != nil {
+			h.fail(w, r, err)
+			return
+		}
 	}
 	writeData(w, http.StatusOK, map[string]any{"activated": true})
 }

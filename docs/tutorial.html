@@ -1,0 +1,1070 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutorial MeteraiKu</title>
+<style>
+:root {
+  --bg:#f7f8f7; --surface:#fff; --text:#1a1d1b; --text2:#5c635f; --border:#e1e4e1;
+  --brand:#1b4d3e; --brand9:#123529; --gold:#c9a24b; --tint:#e7eeec; --on-brand:#fff;
+  --info:#2b6cb0; --info-bg:#e9f1fa; --warn:#8a6508; --warn-bg:#fbf4e1;
+  --code-bg:#0f1f19; --code-fg:#e6efe9;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg:#0f1412; --surface:#161d1a; --text:#e6ebe8; --text2:#a2ada7; --border:#26302c;
+  --brand:#7cc4a8; --brand9:#0b1511; --tint:#1c2a24; --on-brand:#0b1511; --info:#8bb8ea; --info-bg:#16222f; --warn:#e5c26b; --warn-bg:#2a2414;
+  --code-bg:#0a100d; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg:#0f1412; --surface:#161d1a; --text:#e6ebe8; --text2:#a2ada7; --border:#26302c;
+  --brand:#7cc4a8; --brand9:#0b1511; --tint:#1c2a24; --on-brand:#0b1511; --info:#8bb8ea; --info-bg:#16222f; --warn:#e5c26b; --warn-bg:#2a2414;
+  --code-bg:#0a100d; color-scheme: dark; }
+* { box-sizing:border-box }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.65 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+a { color:var(--brand) }
+.layout { display:grid; grid-template-columns:270px minmax(0,1fr); min-height:100vh }
+aside { position:sticky; top:0; height:100vh; overflow:auto; background:var(--brand9); color:#dfe9e4; padding:24px 18px }
+aside .logo { font-weight:800; letter-spacing:.02em; font-size:18px; color:#fff } aside .logo span { color:var(--gold) }
+aside .sub { font-size:12px; opacity:.7; margin:4px 0 18px }
+aside nav a { display:block; color:#dfe9e4; text-decoration:none; padding:7px 10px; border-radius:8px; font-size:14px }
+aside nav a:hover, aside nav a.active { background:rgba(255,255,255,.08); color:#fff }
+.progress { margin:18px 0 6px; font-size:12px; opacity:.85 }
+.bar { height:6px; background:rgba(255,255,255,.15); border-radius:99px; overflow:hidden }
+.bar i { display:block; height:100%; width:0; background:var(--gold); transition:width .3s }
+.theme { margin-top:16px; background:transparent; color:#dfe9e4; border:1px solid rgba(255,255,255,.25); border-radius:8px; padding:6px 10px; cursor:pointer; font:inherit; font-size:13px }
+main { padding:40px clamp(16px,5vw,64px) 80px; max-width:1060px; min-width:0 }
+h1 { font-size:32px; line-height:1.2; margin:0 0 8px; color:var(--brand) }
+.lead { color:var(--text2); margin:0 0 32px }
+section { margin-bottom:48px; scroll-margin-top:16px }
+h2 { font-size:22px; border-bottom:2px solid var(--border); padding-bottom:8px }
+h3 { font-size:17px; margin:0 0 10px; padding-right:110px }
+.step { position:relative; background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:20px 22px; margin:16px 0; scroll-margin-top:16px }
+.step.is-done { border-color:var(--brand); box-shadow:inset 4px 0 0 var(--brand) }
+.done { position:absolute; top:18px; right:18px; display:flex; gap:6px; align-items:center; font-size:13px; color:var(--text2); cursor:pointer }
+.done input { width:18px; height:18px; accent-color:var(--brand) }
+code { font-family:"JetBrains Mono", ui-monospace, Consolas, monospace; font-size:.9em; background:var(--tint); padding:1px 5px; border-radius:5px; overflow-wrap:anywhere }
+kbd { font:12px ui-monospace, Consolas, monospace; border:1px solid var(--border); border-bottom-width:2px; border-radius:5px; padding:1px 6px; background:var(--surface) }
+.code { position:relative; margin:14px 0; border-radius:10px; overflow:hidden; background:var(--code-bg) }
+.code-title { font:12px ui-monospace, Consolas, monospace; color:#9fb8ad; padding:8px 70px 8px 14px; border-bottom:1px solid rgba(255,255,255,.08) }
+.code pre { margin:0; padding:14px; overflow:auto; max-height:520px; tab-size:4 }
+.code pre code { background:none; padding:0; color:var(--code-fg); font-size:13px; line-height:1.55; white-space:pre; overflow-wrap:normal }
+.copy { position:absolute; top:6px; right:8px; font:12px Inter, system-ui, sans-serif; background:rgba(255,255,255,.1); color:#e6efe9; border:0; border-radius:6px; padding:4px 10px; cursor:pointer }
+.copy:hover { background:rgba(255,255,255,.2) }
+pre.tree { background:var(--tint); padding:14px; border-radius:10px; overflow:auto; font:13px/1.6 ui-monospace, Consolas, monospace }
+.tablewrap { overflow-x:auto }
+table { width:100%; border-collapse:collapse; margin:12px 0; font-size:14px; background:var(--surface) }
+th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--border); vertical-align:top }
+th { color:var(--text2); font-weight:600; font-size:13px }
+.note { border-radius:10px; padding:12px 14px; margin:14px 0; font-size:14px }
+.note.info { background:var(--info-bg); color:var(--info) } .note.warn { background:var(--warn-bg); color:var(--warn) }
+.note code { background:rgba(127,127,127,.15) }
+.arch { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:20px 0; text-align:center }
+.arch .arrow { grid-column:1/-1; color:var(--text2); font-size:13px } .arch .arrow::before { content:"↓ "; } .arch .arrow::after { content:" ↓"; }
+.arch .api { grid-column:1/-1 }
+.arch .row3 { grid-column:1/-1; display:grid; grid-template-columns:repeat(3,1fr); gap:10px }
+.box { border-radius:12px; padding:12px; display:flex; flex-direction:column; gap:2px; border:1px solid var(--border); background:var(--surface) }
+.box span { font-size:12.5px; color:var(--text2) }
+.box.api { background:var(--brand); border-color:var(--brand); } .box.api b, .box.api span { color:var(--on-brand) }
+.box.client { box-shadow:inset 0 3px 0 var(--gold) }
+@media (max-width: 860px) {
+  .layout { grid-template-columns:1fr }
+  aside { position:static; height:auto }
+  aside nav { display:flex; flex-wrap:wrap; gap:4px }
+  h3 { padding-right:0; margin-top:28px }
+  .arch .row3 { grid-template-columns:1fr }
+  main { padding:24px 16px 64px }
+  .step { padding:16px }
+}
+</style>
+</head>
+<body>
+<div class="layout">
+<aside>
+  <div class="logo">Meterai<span>Ku</span></div>
+  <div class="sub">Tutorial build · v0.2.0</div>
+  <nav><a href="#gambaran">Gambaran proyek</a>
+<a href="#alat">1 · Siapkan alat & VS Code</a>
+<a href="#git">2 · Alur Git: main, develop, feature/*</a>
+<a href="#backend">3 · Backend Go (meteraiku-api)</a>
+<a href="#web">4 · Web Vue (meteraiku-web)</a>
+<a href="#app">5 · Aplikasi Flutter (meteraiku-app)</a>
+<a href="#jalankan">6 · Menjalankan semuanya</a>
+<a href="#push">7 · Push ke GitHub &amp; cek CI</a>
+<a href="#masalah">8 · Masalah umum</a></nav>
+  <div class="progress"><span id="pc">0</span> dari 26 langkah selesai</div>
+  <div class="bar"><i id="pb"></i></div>
+  <button class="theme" type="button" id="theme">Ganti tema</button>
+</aside>
+<main>
+  <h1>Membangun MeteraiKu dari nol</h1>
+  <p class="lead">Dari membuka VS Code sampai tiga repo ter-push dengan CI hijau: API Go dengan Swagger, web Vue untuk pengguna
+  dan admin, serta aplikasi Flutter. Potongan kode di halaman ini diambil langsung dari repo.</p>
+  <section id="gambaran"><h2>Gambaran proyek</h2>
+<p>MeteraiKu adalah platform pembubuhan dokumen PDF. Setiap dokumen yang dibubuhi memuat <b>kode QR</b> yang bisa dipindai
+siapa pun untuk memeriksa catatan pembubuhannya (waktu, halaman, dan sidik jari SHA-256 berkas).</p>
+<div class="note warn">Tanda yang dibubuhkan adalah desain orisinal MeteraiKu, <b>bukan e-Meterai resmi</b>. e-Meterai resmi hanya bisa diterbitkan lewat distributor berlisensi PERURI. Arsitekturnya sudah menyiapkan <code>StampingProvider</code> untuk integrasi itu.</div>
+<div class="arch">
+  <div class="box client"><b>meteraiku-app</b><span>Flutter · pengguna mobile</span></div>
+  <div class="box client"><b>meteraiku-web</b><span>Vue 3 · pengguna + admin</span></div>
+  <div class="arrow">REST JSON · Bearer JWT</div>
+  <div class="box api"><b>meteraiku-api</b><span>Go · chi · pgx · /docs (Swagger)</span></div>
+  <div class="row3">
+    <div class="box infra"><b>PostgreSQL 16</b><span>data utama</span></div>
+    <div class="box infra"><b>Redis 7</b><span>OTP · rate limit · pencabutan token</span></div>
+    <div class="box infra"><b>MinIO / S3</b><span>PDF · foto KTP</span></div>
+  </div>
+</div>
+<table>
+<thead><tr><th>Repo</th><th>Isi</th><th>Branch</th></tr></thead>
+<tbody>
+<tr><td><code>meteraiku-api</code></td><td>REST API, migrasi SQL, Swagger UI, uji e2e, CI</td><td><code>main</code>, <code>develop</code>, <code>feature/*</code></td></tr>
+<tr><td><code>meteraiku-web</code></td><td>Web pengguna + panel admin, uji Playwright, CI</td><td><code>main</code>, <code>develop</code>, <code>feature/*</code></td></tr>
+<tr><td><code>meteraiku-app</code></td><td>Aplikasi Flutter (tidak diubah di tahap ini) + CI analyze</td><td><code>main</code>, <code>develop</code>, <code>feature/*</code></td></tr>
+</tbody></table>
+<p>Urutan tutorial ini sama dengan urutan riwayat git: setiap langkah = satu <code>feature/*</code> branch yang di-merge
+ke <code>develop</code>. Centang <i>Selesai</i> di tiap langkah; progresnya tersimpan di browser.</p>
+</section>
+<section id="alat"><h2>1 · Siapkan alat & VS Code</h2><article class="step" id="alat-install"><label class="done"><input type="checkbox" data-step="alat-install"><span>Selesai</span></label><h3>Pasang perangkat lunak</h3>
+<table><thead><tr><th>Alat</th><th>Versi</th><th>Cek</th></tr></thead><tbody>
+<tr><td>Visual Studio Code</td><td>terbaru</td><td><code>code --version</code></td></tr>
+<tr><td>Git</td><td>2.40+</td><td><code>git --version</code></td></tr>
+<tr><td>Go</td><td>1.22+</td><td><code>go version</code></td></tr>
+<tr><td>Node.js</td><td>20 LTS</td><td><code>node -v</code></td></tr>
+<tr><td>Docker Desktop</td><td>terbaru (WSL2 backend)</td><td><code>docker compose version</code></td></tr>
+<tr><td>Python</td><td>3.11+</td><td><code>python --version</code></td></tr>
+<tr><td>Flutter</td><td>stable</td><td><code>flutter doctor</code></td></tr>
+<tr><td>GitHub CLI (opsional)</td><td>2.x</td><td><code>gh --version</code></td></tr>
+</tbody></table>
+</article>
+<article class="step" id="alat-vscode"><label class="done"><input type="checkbox" data-step="alat-vscode"><span>Selesai</span></label><h3>Buka VS Code dan pasang ekstensi</h3>
+<ol>
+<li>Buka VS Code → <kbd>File</kbd> → <kbd>Open Folder…</kbd> → pilih folder kerja, misalnya <code>I:\Fullstack Web Developer and Flutter Developer\E-Materai</code>.</li>
+<li>Buka terminal terintegrasi: <kbd>Ctrl</kbd>+<kbd>`</kbd>. Pilih profil <b>Git Bash</b> (ikon ▾ di sebelah +) agar perintah bash di tutorial ini jalan apa adanya.</li>
+<li>Tab Extensions (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd>), pasang:</li>
+</ol>
+<table><tbody>
+<tr><td><b>Go</b> (golang.go)</td><td>gopls, format on save, test runner</td></tr>
+<tr><td><b>Vue - Official</b> (Vue.volar)</td><td>TypeScript di berkas .vue</td></tr>
+<tr><td><b>Flutter</b> + <b>Dart</b></td><td>aplikasi mobile</td></tr>
+<tr><td><b>Docker</b></td><td>lihat container &amp; log</td></tr>
+<tr><td><b>YAML</b> (Red Hat)</td><td>validasi OpenAPI &amp; workflow CI</td></tr>
+<tr><td><b>Python</b></td><td>uji e2e</td></tr>
+</tbody></table>
+<div class="code"><div class="code-title">Identitas Git (sekali saja — pakai nama &amp; email akun GitHub Anda)</div><button class="copy" type="button">Salin</button><pre><code class="lang-bash"># Setelah ekstensi Go terpasang: Ctrl+Shift+P → &quot;Go: Install/Update Tools&quot; → pilih semua
+git config --global user.name  &quot;Nama Anda&quot;
+git config --global user.email &quot;email-github-anda@example.com&quot;
+git config --global init.defaultBranch main</code></pre></div>
+</article></section>
+<section id="git"><h2>2 · Alur Git: main, develop, feature/*</h2><article class="step" id="git-flow"><label class="done"><input type="checkbox" data-step="git-flow"><span>Selesai</span></label><h3>Aturan main</h3>
+<ul>
+<li><code>main</code> — hanya kode rilis, diberi tag (<code>v0.1.0</code>, <code>v0.2.0</code>).</li>
+<li><code>develop</code> — integrasi. Semua fitur masuk ke sini.</li>
+<li><code>feature/&lt;nama&gt;</code> — satu fitur, dibuat dari <code>develop</code>, di-merge balik dengan <code>--no-ff</code> agar jejak fitur tetap terlihat.</li>
+<li>Pesan commit mengikuti <b>Conventional Commits</b>: <code>feat(scope): …</code>, <code>fix: …</code>, <code>test: …</code>, <code>docs: …</code>, <code>ci: …</code>, <code>chore: …</code>.</li>
+</ul>
+<div class="code"><button class="copy" type="button">Salin</button><pre><code class="lang-bash">git init -b main
+git commit --allow-empty -m &quot;chore: initial commit&quot;
+git checkout -b develop
+
+# setiap fitur
+git checkout -b feature/authentication develop
+#   ... kerjakan, uji ...
+git add -A
+git commit -m &quot;feat(auth): add register, otp and login&quot;
+git checkout develop
+git merge --no-ff feature/authentication -m &quot;Merge branch &#x27;feature/authentication&#x27; into develop&quot;
+
+# rilis
+git checkout main
+git merge --no-ff develop -m &quot;chore(release): v0.2.0&quot;
+git tag -a v0.2.0 -m &quot;v0.2.0&quot;</code></pre></div>
+</article></section>
+<section id="backend"><h2>3 · Backend Go (meteraiku-api)</h2><article class="step" id="be-setup"><label class="done"><input type="checkbox" data-step="be-setup"><span>Selesai</span></label><h3>feature/project-setup — kerangka modular monolith</h3>
+<div class="code"><button class="copy" type="button">Salin</button><pre><code class="lang-bash">mkdir meteraiku-api &amp;&amp; cd meteraiku-api
+go mod init meteraiku-backend
+go get github.com/go-chi/chi/v5 github.com/jackc/pgx/v5 github.com/redis/go-redis/v9 \
+       github.com/minio/minio-go/v7 github.com/golang-jwt/jwt/v5 golang.org/x/crypto \
+       github.com/pdfcpu/pdfcpu@v0.8.0 github.com/skip2/go-qrcode
+code .</code></pre></div>
+<pre class="tree">cmd/api/            main.go (wiring) · router.go (semua rute)
+internal/config/    konfigurasi dari environment + validasi di luar local
+internal/db/        pool Postgres, Redis, migrasi otomatis
+internal/apierror/  amplop error {"error":{"code","message","correlation_id","retryable"}}
+internal/middleware Auth (JWT + pencabutan), CorrelationID, CORS lokal
+internal/modules/   auth · identity · wallet · payment · document · stamping · notification · admin
+internal/providers/ antarmuka penyedia: storage, pembayaran, identitas, stempel (mock)
+internal/revocation pencabutan access token di Redis
+internal/webui/     openapi.yaml · Swagger UI · halaman verifikasi /v/&#123;kode&#125;
+migrations/         0001..0005 *.up.sql / *.down.sql</pre>
+<div class="note info">Tiap modul memiliki <code>repository.go</code> (SQL mentah via pgx) dan <code>handler.go</code> (HTTP). Modul tidak saling mengakses tabel milik modul lain kecuali lewat transaksi yang memang lintas modul (wallet ↔ stamping).</div>
+</article>
+<article class="step" id="be-infra"><label class="done"><input type="checkbox" data-step="be-infra"><span>Selesai</span></label><h3>feature/local-infrastructure — Postgres, Redis, MinIO</h3>
+<div class="code"><div class="code-title">docker-compose.yml</div><button class="copy" type="button">Salin</button><pre><code class="lang-yaml"># Lingkungan LOCAL sesuai Phase 6.35/6.37 — terpisah dari
+# development/staging/production, kredensial dev-only.
+#
+#   docker compose up -d                       → infrastruktur saja (go run di host)
+#   docker compose --profile app up -d --build → infrastruktur + API
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: meteraiku
+    ports:
+      # host 5433, karena 5432 sering sudah dipakai PostgreSQL yang terinstal langsung di Windows
+      - &quot;5433:5432&quot;
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: [&quot;CMD-SHELL&quot;, &quot;pg_isready -U postgres -d meteraiku&quot;]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - &quot;6379:6379&quot;
+
+  minio:
+    # minio/minio di Docker Hub &amp; quay.io sudah tidak bisa di-pull; pakai build Chainguard
+    image: cgr.dev/chainguard/minio:latest
+    command: server /data --console-address &quot;:9001&quot;
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports:
+      - &quot;9000:9000&quot;
+      - &quot;9001:9001&quot;
+    volumes:
+      - miniodata:/data
+
+  api:
+    profiles: [&quot;app&quot;]
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      minio:
+        condition: service_started
+    environment:
+      ENVIRONMENT: local
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/meteraiku?sslmode=disable
+      REDIS_URL: redis:6379
+      STORAGE_ENDPOINT: minio:9000
+      STORAGE_ACCESS_KEY: minioadmin
+      STORAGE_SECRET_KEY: minioadmin
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
+    ports:
+      - &quot;8080:8080&quot;
+
+volumes:
+  pgdata:
+  miniodata:</code></pre></div>
+<div class="code"><button class="copy" type="button">Salin</button><pre><code class="lang-bash">docker compose up -d
+docker compose ps        # postgres harus &quot;healthy&quot;</code></pre></div>
+<div class="note warn">Postgres dipetakan ke port <b>5433</b> di Windows karena 5432 sering sudah dipakai Postgres yang terinstal langsung.</div>
+</article>
+<article class="step" id="be-auth"><label class="done"><input type="checkbox" data-step="be-auth"><span>Selesai</span></label><h3>feature/authentication — daftar, OTP, login, refresh berotasi, PIN</h3>
+<ul>
+<li>Password &amp; PIN di-hash bcrypt. OTP di Redis: TTL, sekali pakai, maksimal 3 percobaan, jeda kirim ulang 30 detik.</li>
+<li>Access token JWT HS256 berumur 15 menit dengan klaim <code>typ=access</code>. Refresh token <b>opaque</b>, disimpan sebagai hash SHA-256, sekali pakai (rotasi).</li>
+<li>Login dan PIN terkunci 15 menit setelah 5 kali salah (<code>AttemptLimiter</code> di Redis).</li>
+</ul>
+<div class="code"><button class="copy" type="button">Salin</button><pre><code class="lang-bash">curl -s localhost:8080/api/v1/auth/register -d &#x27;{&quot;phone_number&quot;:&quot;081234567890&quot;,&quot;password&quot;:&quot;Rahasia123!&quot;}&#x27;
+# di ENVIRONMENT=local, respons memuat dev_otp_code</code></pre></div>
+</article>
+<article class="step" id="be-identity"><label class="done"><input type="checkbox" data-step="be-identity"><span>Selesai</span></label><h3>feature/identity-verification — KTP + swafoto</h3>
+<p>Unggah multipart <code>ktp_image</code> &amp; <code>selfie_image</code>. Jenis berkas dicek dari <b>isinya</b>
+(<code>http.DetectContentType</code>: JPEG/PNG), maksimal 5 MB, disimpan di bucket privat.
+Dengan <code>IDENTITY_AUTO_APPROVE=true</code> mock langsung menyetujui; dengan <code>false</code> pengajuan masuk antrean admin.</p>
+</article>
+<article class="step" id="be-wallet"><label class="done"><input type="checkbox" data-step="be-wallet"><span>Selesai</span></label><h3>feature/wallet &amp; feature/payment — saldo yang tidak bisa bocor</h3>
+<ul>
+<li>Saldo dihitung server. Pembubuhan memakai pola <b>reserve → finalize / release</b> di transaksi yang sama dengan perubahan bisnis, sehingga kegagalan tidak pernah menghilangkan saldo.</li>
+<li>Pesanan dibuat dengan header <code>Idempotency-Key</code>; harga dihitung server.</li>
+<li>Webhook pembayaran diverifikasi <code>X-Signature = hex(HMAC-SHA256(body))</code>; webhook ganda aman.</li>
+<li><code>POST /orders/{id}/dev-simulate-payment</code> hanya ada di <code>ENVIRONMENT=local</code>.</li>
+</ul>
+</article>
+<article class="step" id="be-docs"><label class="done"><input type="checkbox" data-step="be-docs"><span>Selesai</span></label><h3>feature/document-management &amp; feature/stamping</h3>
+<ul>
+<li>PDF divalidasi dari magic bytes dan jumlah halaman (pdfcpu), maks 10 MB / 200 halaman. Dokumen milik orang lain → <b>404</b> (tidak membocorkan keberadaan).</li>
+<li>Posisi stempel dikirim ternormalisasi <code>x, y, width, height ∈ [0,1]</code> dari kiri-atas. Server menolak posisi yang menimpa area tanda tangan (kanan-bawah, x &gt; 0.6 dan y &gt; 0.7).</li>
+<li>Hanya satu dari banyak request paralel yang boleh mengunci dokumen — update bersyarat di database.</li>
+</ul>
+<div class="code"><div class="code-title">Kunci dokumen (stamping/repository.go)</div><button class="copy" type="button">Salin</button><pre><code class="lang-sql">UPDATE documents SET status = &#x27;stamping_in_progress&#x27;, updated_at = now()</code></pre></div>
+</article>
+<article class="step" id="be-verify"><label class="done"><input type="checkbox" data-step="be-verify"><span>Selesai</span></label><h3>feature/qr-verification — QR yang bisa dipindai</h3>
+<p>Kode publik 60-bit <code>MKU-XXXX-XXXX-XXXX</code> ditanam sebagai QR yang menunjuk ke
+<code>PUBLIC_BASE_URL/v/{kode}</code>. Halaman itu memanggil <code>GET /api/v1/verify/{kode}</code> dan menampilkan
+waktu, halaman, nama berkas tersamar, dan SHA-256 berkas hasil. Kode tidak dikenal, salah format, atau gagal → 404 yang sama.</p>
+<p>Supaya QR bisa dipindai dari ponsel, jalankan API dengan IP laptop: <code>PUBLIC_BASE_URL=http://192.168.x.x:8080</code>.</p>
+</article>
+<article class="step" id="be-admin"><label class="done"><input type="checkbox" data-step="be-admin"><span>Selesai</span></label><h3>feature/admin — panel admin</h3>
+<div class="code"><div class="code-title">migrations/0005_admin_review.up.sql</div><button class="copy" type="button">Salin</button><pre><code class="lang-sql">-- Peran admin dan jejak tinjauan verifikasi identitas.
+DO $$ BEGIN
+    CREATE TYPE user_role AS ENUM (&#x27;user&#x27;, &#x27;admin&#x27;);
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS role user_role NOT NULL DEFAULT &#x27;user&#x27;;
+
+ALTER TABLE identity_verifications ADD COLUMN IF NOT EXISTS rejection_reason TEXT;
+ALTER TABLE identity_verifications ADD COLUMN IF NOT EXISTS reviewed_by UUID REFERENCES users(id);
+ALTER TABLE identity_verifications ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS idx_identity_status ON identity_verifications(status, created_at);</code></pre></div>
+<ul>
+<li>Role disimpan di tabel <code>users</code> dan dicek <b>per request</b> oleh <code>RequireAdmin</code> (403 bila bukan admin).</li>
+<li>Akun admin lokal dibuat saat start: <code>080000000000</code> / <code>admin12345</code>. Di luar local wajib <code>ADMIN_PASSWORD</code> ≥ 12 karakter.</li>
+<li>Daftar berpaginasi: <code>{"data":[…],"meta":{"total","limit","offset"}}</code>, limit maksimal 100.</li>
+</ul>
+</article>
+<article class="step" id="be-revoke"><label class="done"><input type="checkbox" data-step="be-revoke"><span>Selesai</span></label><h3>feature/session-revocation — penangguhan langsung berlaku</h3>
+<p>Masalah yang ditemukan lewat uji browser: setelah admin menangguhkan akun, access token JWT pengguna masih lolos
+sampai 15 menit. Solusinya daftar pencabutan di Redis yang umurnya sama dengan umur token.</p>
+<div class="code"><div class="code-title">internal/revocation/revocation.go</div><button class="copy" type="button">Salin</button><pre><code class="lang-go">// Package revocation mencabut access token yang masih berlaku.
+//
+// Access token (JWT) bersifat stateless dan berumur 15 menit. Menghapus
+// refresh token saat akun ditangguhkan belum cukup: access token yang sudah
+// terbit tetap lolos verifikasi tanda tangan sampai kedaluwarsa. Paket ini
+// mencatat &quot;dicabut sejak&quot; per pengguna di Redis; middleware Auth menolak
+// token yang terbit (iat) pada atau sebelum waktu tersebut.
+//
+// Kunci cukup hidup selama umur access token: setelah itu semua token lama
+// sudah kedaluwarsa dengan sendirinya.
+package revocation
+
+import (
+	&quot;context&quot;
+	&quot;errors&quot;
+	&quot;strconv&quot;
+	&quot;time&quot;
+
+	&quot;github.com/redis/go-redis/v9&quot;
+)
+
+type Store struct {
+	rdb *redis.Client
+	ttl time.Duration
+}
+
+// New — ttl harus &gt;= umur access token.
+func New(rdb *redis.Client, ttl time.Duration) *Store { return &amp;Store{rdb: rdb, ttl: ttl} }
+
+func key(userID string) string { return &quot;revoked:user:&quot; + userID }
+
+// RevokeUser membatalkan semua access token pengguna yang terbit sampai detik ini.
+func (s *Store) RevokeUser(ctx context.Context, userID string) error {
+	return s.rdb.Set(ctx, key(userID), strconv.FormatInt(time.Now().Unix(), 10), s.ttl).Err()
+}
+
+// Restore menghapus pencabutan saat akun diaktifkan kembali. Tanpa ini,
+// token baru yang terbit pada detik yang sama dengan penangguhan (iat
+// berpresisi detik) ikut tertolak.
+func (s *Store) Restore(ctx context.Context, userID string) error {
+	return s.rdb.Del(ctx, key(userID)).Err()
+}
+
+// IsRevoked melaporkan apakah token dengan iat tersebut sudah dicabut.
+func (s *Store) IsRevoked(ctx context.Context, userID string, issuedAt time.Time) (bool, error) {
+	v, err := s.rdb.Get(ctx, key(userID)).Result()
+	if errors.Is(err, redis.Nil) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	since, err := strconv.ParseInt(v, 10, 64)
+	if err != nil {
+		return false, err
+	}
+	return issuedAt.Unix() &lt;= since, nil
+}</code></pre></div>
+<div class="code"><div class="code-title">internal/middleware/auth.go (potongan)</div><button class="copy" type="button">Salin</button><pre><code class="lang-go">// RevocationChecker memeriksa apakah access token pengguna sudah dicabut
+// (mis. akun ditangguhkan admin). Implementasi: internal/revocation.
+type RevocationChecker interface {
+	IsRevoked(ctx context.Context, userID string, issuedAt time.Time) (bool, error)
+}
+
+// Auth memvalidasi Bearer JWT sesuai Phase 6.23. Hanya menerima token
+// HS256 bertipe &quot;access&quot; — refresh token TIDAK bisa dipakai memanggil API.
+// Bila revoked tidak nil, token yang sudah dicabut ditolak walau belum kedaluwarsa.
+func Auth(jwtSecret string, revoked RevocationChecker) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			authHeader := r.Header.Get(&quot;Authorization&quot;)
+			if !strings.HasPrefix(authHeader, &quot;Bearer &quot;) {
+				unauthorized(w, r, &quot;Token tidak ditemukan&quot;)
+				return
+			}
+			tokenStr := strings.TrimPrefix(authHeader, &quot;Bearer &quot;)
+
+			token, err := jwt.Parse(tokenStr, func(t *jwt.Token) (interface{}, error) {
+				return []byte(jwtSecret), nil
+			}, jwt.WithValidMethods([]string{&quot;HS256&quot;}), jwt.WithExpirationRequired())
+			if err != nil || !token.Valid {
+				unauthorized(w, r, &quot;Token tidak valid atau kedaluwarsa&quot;)
+				return
+			}
+			claims, ok := token.Claims.(jwt.MapClaims)
+			if !ok {
+				unauthorized(w, r, &quot;Token tidak valid&quot;)
+				return
+			}
+			userID, _ := claims[&quot;sub&quot;].(string)
+			if typ, _ := claims[&quot;typ&quot;].(string); typ != &quot;access&quot; || userID == &quot;&quot; {
+				unauthorized(w, r, &quot;Token tidak valid&quot;)
+				return
+			}
+
+			if revoked != nil {
+				iat, _ := claims.GetIssuedAt()
+				issued := time.Time{}
+				if iat != nil {
+					issued = iat.Time
+				}
+				isRevoked, err := revoked.IsRevoked(r.Context(), userID, issued)
+				if err != nil {
+					// Gagal terbuka: Redis yang tidak tersedia tidak boleh mematikan
+					// seluruh API. Token tetap dibatasi umur 15 menit.
+					log.Printf(&quot;revocation check gagal: %v&quot;, err)
+				} else if isRevoked {
+					unauthorized(w, r, &quot;Sesi telah diakhiri&quot;)
+					return
+				}
+			}
+
+			ctx := context.WithValue(r.Context(), UserIDKey, userID)
+			next.ServeHTTP(w, r.WithContext(ctx))
+		})
+	}
+}</code></pre></div>
+<div class="code"><div class="code-title">internal/modules/admin/handler.go</div><button class="copy" type="button">Salin</button><pre><code class="lang-go">// POST /api/v1/admin/users/{id}/suspend
+func (h *Handler) suspend(w http.ResponseWriter, r *http.Request) {
+	id, ok := idParam(w, r)
+	if !ok {
+		return
+	}
+	if err := h.repo.Suspend(r.Context(), id); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	// Refresh token sudah dihapus oleh Suspend; access token yang masih
+	// berlaku dicabut di sini agar penangguhan langsung berlaku.
+	if h.revoker != nil {
+		if err := h.revoker.RevokeUser(r.Context(), id); err != nil {
+			h.fail(w, r, err)
+			return
+		}
+	}
+	writeData(w, http.StatusOK, map[string]any{&quot;status&quot;: &quot;suspended&quot;})
+}</code></pre></div>
+</article>
+<article class="step" id="be-swagger"><label class="done"><input type="checkbox" data-step="be-swagger"><span>Selesai</span></label><h3>feature/swagger-docs — OpenAPI + Swagger UI di /docs</h3>
+<p>Spec ditulis tangan di <code>internal/webui/openapi.yaml</code> lalu di-embed dengan <code>go:embed</code>. Aset Swagger UI
+juga di-embed (tanpa CDN). Rute dipisah ke <code>newRouter</code> agar bisa diuji tanpa database:</p>
+<div class="code"><div class="code-title">cmd/api/router.go</div><button class="copy" type="button">Salin</button><pre><code class="lang-go">// newRouter menyusun seluruh rute HTTP. Dipisah dari main() agar daftar
+// rutenya bisa diuji terhadap openapi.yaml (router_test.go).
+func newRouter(cfg config.Config, h handlers, ping func(context.Context) error) http.Handler {
+	r := chi.NewRouter()
+	r.Use(chimw.Recoverer)
+	r.Use(middleware.CorrelationID)
+	r.Use(chimw.Logger)
+	if cfg.IsLocal() {
+		r.Use(middleware.LocalCORS) // untuk flutter run -d chrome dan meteraiku-web
+	}
+	r.Use(chimw.StripSlashes) // &quot;/documents/&quot; dan &quot;/documents&quot; diperlakukan sama
+
+	r.Get(&quot;/healthz&quot;, func(w http.ResponseWriter, r *http.Request) {
+		if err := ping(r.Context()); err != nil {
+			http.Error(w, &quot;database tidak terjangkau&quot;, http.StatusServiceUnavailable)
+			return
+		}
+		w.Write([]byte(&quot;ok&quot;))
+	})
+	// Halaman yang terbuka saat QR pada dokumen dipindai.
+	r.Get(&quot;/v/{code}&quot;, webui.VerifyPage)
+	// Dokumentasi API: Swagger UI + spesifikasi OpenAPI.
+	r.Get(&quot;/docs&quot;, webui.DocsPage)
+	r.Get(&quot;/openapi.yaml&quot;, webui.OpenAPISpec)
+	r.Handle(&quot;/docs/assets/*&quot;, webui.DocsAssets())
+
+	r.Route(&quot;/api/v1&quot;, func(r chi.Router) {
+		// Publik — tidak butuh Bearer token
+		auth.RegisterRoutes(r, h.auth)
+		payment.RegisterWebhookRoutes(r, h.payment)  // dipanggil penyedia, bertanda tangan HMAC
+		stamping.RegisterPublicRoutes(r, h.stamping) // GET /verify/{code}
+
+		// Terproteksi — wajib Bearer token (Phase 6.23-6.24)
+		r.Group(func(r chi.Router) {
+			r.Use(middleware.Auth(cfg.JWTSecret, h.revocations))
+			auth.RegisterProtectedRoutes(r, h.auth)
+			wallet.RegisterRoutes(r, h.wallet)
+			stamping.RegisterRoutes(r, h.stamping)
+			document.RegisterRoutes(r, h.document)
+			payment.RegisterProtectedRoutes(r, h.payment)
+			identity.RegisterRoutes(r, h.identity)
+			notification.RegisterRoutes(r, h.notification)
+			admin.RegisterRoutes(r, h.admin)
+		})
+	})
+	return r
+}</code></pre></div>
+<div class="code"><div class="code-title">cmd/api/router_test.go — gagal bila ada rute yang belum didokumentasikan</div><button class="copy" type="button">Salin</button><pre><code class="lang-go">package main
+
+import (
+	&quot;bufio&quot;
+	&quot;bytes&quot;
+	&quot;context&quot;
+	&quot;net/http&quot;
+	&quot;regexp&quot;
+	&quot;sort&quot;
+	&quot;strings&quot;
+	&quot;testing&quot;
+
+	&quot;github.com/go-chi/chi/v5&quot;
+
+	&quot;meteraiku-backend/internal/config&quot;
+	&quot;meteraiku-backend/internal/modules/admin&quot;
+	&quot;meteraiku-backend/internal/modules/auth&quot;
+	&quot;meteraiku-backend/internal/modules/document&quot;
+	&quot;meteraiku-backend/internal/modules/identity&quot;
+	&quot;meteraiku-backend/internal/modules/notification&quot;
+	&quot;meteraiku-backend/internal/modules/payment&quot;
+	&quot;meteraiku-backend/internal/modules/stamping&quot;
+	&quot;meteraiku-backend/internal/modules/wallet&quot;
+	&quot;meteraiku-backend/internal/webui&quot;
+)
+
+// Rute di luar /api/v1 yang memang tidak masuk spesifikasi API.
+var nonAPI = map[string]bool{&quot;/healthz&quot;: true, &quot;/v/{code}&quot;: true, &quot;/docs&quot;: true, &quot;/docs/assets&quot;: true, &quot;/openapi.yaml&quot;: true}
+
+var regexParam = regexp.MustCompile(`\{(\w+):([^}]+)\}`)
+
+// codeRoutes menelusuri router sungguhan (dependensi nil cukup: tidak ada request yang dijalankan).
+func codeRoutes(t *testing.T) []string {
+	cfg := config.Config{Environment: &quot;local&quot;, JWTSecret: &quot;x&quot;}
+	h := handlers{
+		auth:         auth.NewHandler(nil, nil, nil, &quot;x&quot;, true),
+		wallet:       wallet.NewHandler(nil),
+		stamping:     stamping.NewHandler(nil, nil, nil, nil, nil, nil, nil, &quot;&quot;),
+		document:     document.NewHandler(nil),
+		payment:      payment.NewHandler(nil, nil, nil, true), // devMode: rute simulasi ikut terdaftar
+		identity:     identity.NewHandler(nil),
+		notification: notification.NewHandler(nil),
+		admin:        admin.NewHandler(nil, nil, nil, nil),
+	}
+	router := newRouter(cfg, h, func(context.Context) error { return nil }).(chi.Routes)
+
+	var out []string
+	err := chi.Walk(router, func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
+		route = strings.TrimSuffix(strings.ReplaceAll(route, &quot;/*&quot;, &quot;&quot;), &quot;/&quot;)
+		if nonAPI[route] {
+			return nil
+		}
+		if !strings.HasPrefix(route, &quot;/api/v1&quot;) {
+			t.Errorf(&quot;rute di luar /api/v1 belum diklasifikasikan: %s %s&quot;, method, route)
+			return nil
+		}
+		route = strings.TrimPrefix(route, &quot;/api/v1&quot;)
+		// {image:ktp|selfie} → dua path eksplisit seperti di spesifikasi.
+		if m := regexParam.FindStringSubmatch(route); m != nil {
+			for _, alt := range strings.Split(m[2], &quot;|&quot;) {
+				out = append(out, method+&quot; &quot;+strings.Replace(route, m[0], alt, 1))
+			}
+			return nil
+		}
+		out = append(out, method+&quot; &quot;+route)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// specRoutes membaca bagian `paths:` openapi.yaml (format berkas ini dijaga konsisten).
+func specRoutes(t *testing.T) []string {
+	pathRe := regexp.MustCompile(`^  (/\S*):\s*$`)
+	methodRe := regexp.MustCompile(`^    (get|post|put|patch|delete):\s*$`)
+	var out []string
+	current, inPaths := &quot;&quot;, false
+	sc := bufio.NewScanner(bytes.NewReader(webui.OpenAPI()))
+	for sc.Scan() {
+		line := sc.Text()
+		switch {
+		case line == &quot;paths:&quot;:
+			inPaths = true
+		case inPaths &amp;&amp; len(line) &gt; 0 &amp;&amp; line[0] != &#x27; &#x27; &amp;&amp; line[0] != &#x27;#&#x27;:
+			inPaths = false
+		case inPaths:
+			if m := pathRe.FindStringSubmatch(line); m != nil {
+				current = m[1]
+			} else if m := methodRe.FindStringSubmatch(line); m != nil {
+				out = append(out, strings.ToUpper(m[1])+&quot; &quot;+current)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+func TestOpenAPICoversEveryRoute(t *testing.T) {
+	code, spec := codeRoutes(t), specRoutes(t)
+	if len(code) &lt; 40 {
+		t.Fatalf(&quot;hanya %d rute terbaca dari router — penelusuran bermasalah&quot;, len(code))
+	}
+	inSpec := map[string]bool{}
+	for _, s := range spec {
+		inSpec[s] = true
+	}
+	inCode := map[string]bool{}
+	for _, c := range code {
+		inCode[c] = true
+		if !inSpec[c] {
+			t.Errorf(&quot;rute belum didokumentasikan di openapi.yaml: %s&quot;, c)
+		}
+	}
+	for _, s := range spec {
+		if !inCode[s] {
+			t.Errorf(&quot;openapi.yaml mendokumentasikan rute yang tidak ada: %s&quot;, s)
+		}
+	}
+	t.Logf(&quot;%d rute API cocok dengan spesifikasi&quot;, len(code))
+}</code></pre></div>
+<div class="code"><button class="copy" type="button">Salin</button><pre><code class="lang-bash">go run ./cmd/api
+# buka http://localhost:8080/docs  → klik Authorize, tempel access_token</code></pre></div>
+</article>
+<article class="step" id="be-test"><label class="done"><input type="checkbox" data-step="be-test"><span>Selesai</span></label><h3>feature/testing — unit + end-to-end</h3>
+<div class="code"><button class="copy" type="button">Salin</button><pre><code class="lang-bash">go test ./...                 # unit test (rute ↔ spec, JWT, pencabutan, kode publik, stempel PDF)
+make e2e-deps                 # requests, pymupdf, opencv, openapi-spec-validator
+make e2e-all                  # build + semua suite e2e, sama persis dengan CI</code></pre></div>
+<div class="code"><div class="code-title">scripts/run-e2e.sh</div><button class="copy" type="button">Salin</button><pre><code class="lang-bash">#!/usr/bin/env bash
+# Runs every end-to-end suite against a freshly started API binary.
+# Used by CI and locally:   make build &amp;&amp; ./scripts/run-e2e.sh
+# Requires PostgreSQL, Redis and S3-compatible storage (docker compose up -d)
+# plus the Python packages from `make e2e-deps`.
+set -euo pipefail
+
+BIN=${BIN:-./bin/api}
+BASE=${BASE:-http://localhost:8080}
+LOG=${LOG:-/tmp/meteraiku-api.log}
+STATE=$(mktemp)
+PID=&quot;&quot;
+
+stop() { if [ -n &quot;$PID&quot; ]; then kill &quot;$PID&quot; 2&gt;/dev/null || true; wait &quot;$PID&quot; 2&gt;/dev/null || true; PID=&quot;&quot;; fi; }
+trap &#x27;stop; rm -f &quot;$STATE&quot;&#x27; EXIT
+
+start() {
+  stop
+  env &quot;$@&quot; &quot;$BIN&quot; &gt;&gt;&quot;$LOG&quot; 2&gt;&amp;1 &amp;
+  PID=$!
+  for _ in $(seq 1 60); do
+    if curl -fs &quot;$BASE/healthz&quot; &gt;/dev/null; then return 0; fi
+    sleep 0.5
+  done
+  echo &quot;API did not become healthy; last log lines:&quot; &gt;&amp;2
+  tail -n 40 &quot;$LOG&quot; &gt;&amp;2
+  exit 1
+}
+
+echo &quot;== happy path (identity auto-approve)&quot;
+start IDENTITY_AUTO_APPROVE=true
+python3 tests/e2e.py
+
+echo &quot;== admin panel (manual identity review)&quot;
+start IDENTITY_AUTO_APPROVE=false
+python3 tests/e2e_admin.py
+
+echo &quot;== stamping provider failure + retry&quot;
+start STAMPING_PROVIDER=mock-fail
+python3 tests/e2e_failure.py fail &quot;$STATE&quot;
+start
+python3 tests/e2e_failure.py retry &quot;$STATE&quot;
+
+echo &quot;All end-to-end suites passed.&quot;</code></pre></div>
+<p>Hasil terakhir: <b>98</b> cek alur utama, <b>45</b> cek admin, <b>11</b> cek jalur gagal — semua lulus.</p>
+</article>
+<article class="step" id="be-ci"><label class="done"><input type="checkbox" data-step="be-ci"><span>Selesai</span></label><h3>feature/ci — GitHub Actions</h3>
+<div class="code"><div class="code-title">.github/workflows/ci.yml</div><button class="copy" type="button">Salin</button><pre><code class="lang-yaml">name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Vet, unit test, build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Resolve modules
+        # go.sum is generated on first clone (go mod tidy) and committed afterwards.
+        run: &#x27;[ -f go.sum ] || go mod tidy&#x27;
+      - name: Check formatting
+        run: test -z &quot;$(gofmt -l cmd internal)&quot; || (gofmt -l cmd internal &amp;&amp; exit 1)
+      - run: go vet ./...
+      - run: go test -race ./...
+      - run: go build -o bin/api ./cmd/api
+
+  openapi:
+    name: Validate OpenAPI spec
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: &#x27;3.12&#x27;
+      - run: pip install openapi-spec-validator
+      - run: openapi-spec-validator internal/webui/openapi.yaml
+
+  e2e:
+    name: End-to-end (Postgres, Redis, S3)
+    runs-on: ubuntu-latest
+    needs: build
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: meteraiku
+        ports: [&#x27;5432:5432&#x27;]
+        options: &gt;-
+          --health-cmd &quot;pg_isready -U postgres -d meteraiku&quot;
+          --health-interval 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: [&#x27;6379:6379&#x27;]
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/meteraiku?sslmode=disable
+      REDIS_URL: localhost:6379
+      STORAGE_ENDPOINT: localhost:9000
+      STORAGE_ACCESS_KEY: testing
+      STORAGE_SECRET_KEY: testing
+      PUBLIC_BASE_URL: http://localhost:8080
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@v5
+        with:
+          python-version: &#x27;3.12&#x27;
+      - run: &#x27;[ -f go.sum ] || go mod tidy&#x27;
+      - run: go build -o bin/api ./cmd/api
+      - name: Install test dependencies
+        run: pip install requests pymupdf opencv-contrib-python-headless &quot;moto[server]&quot;
+      - name: Start S3-compatible storage (moto)
+        run: |
+          nohup moto_server -H 127.0.0.1 -p 9000 &gt; moto.log 2&gt;&amp;1 &amp;
+          for i in $(seq 1 30); do curl -fs http://127.0.0.1:9000/ &gt;/dev/null &amp;&amp; break; sleep 1; done
+      - name: Run end-to-end suites
+        run: ./scripts/run-e2e.sh
+        env:
+          LOG: ${{ runner.temp }}/api.log
+      - name: API log
+        if: failure()
+        run: tail -n 200 ${{ runner.temp }}/api.log</code></pre></div>
+<div class="note info">Service container GitHub tidak bisa diberi argumen perintah, jadi MinIO (<code>server /data</code>) diganti <b>moto</b> — server S3 tiruan yang cukup <code>pip install</code>.</div>
+</article></section>
+<section id="web"><h2>4 · Web Vue (meteraiku-web)</h2><article class="step" id="web-setup"><label class="done"><input type="checkbox" data-step="web-setup"><span>Selesai</span></label><h3>feature/project-setup — Vite + Vue 3 + TypeScript</h3>
+<div class="code"><button class="copy" type="button">Salin</button><pre><code class="lang-bash">npm create vite@latest meteraiku-web -- --template vue-ts
+cd meteraiku-web
+npm install vue-router@4 pinia@2 qrcode pdfjs-dist@4.10.38
+npm install -D @types/node @types/qrcode
+code .</code></pre></div>
+<div class="code"><div class="code-title">vite.config.ts — proxy ke API, tanpa urusan CORS</div><button class="copy" type="button">Salin</button><pre><code class="lang-ts">import { defineConfig } from &#x27;vite&#x27;
+import vue from &#x27;@vitejs/plugin-vue&#x27;
+import { fileURLToPath, URL } from &#x27;node:url&#x27;
+
+// Saat pengembangan, permintaan ke API diteruskan ke backend Go agar
+// tidak terkena CORS dan tautan /v/{kode} (halaman verifikasi) tetap jalan.
+const backend = process.env.API_PROXY_TARGET ?? &#x27;http://localhost:8080&#x27;
+
+export default defineConfig({
+  plugins: [vue()],
+  resolve: { alias: { &#x27;@&#x27;: fileURLToPath(new URL(&#x27;./src&#x27;, import.meta.url)) } },
+  server: {
+    port: 5173,
+    proxy: {
+      &#x27;/api&#x27;: backend,
+      &#x27;/v/&#x27;: backend,
+      &#x27;/docs&#x27;: backend,
+      &#x27;/openapi.yaml&#x27;: backend,
+    },
+  },
+  preview: {
+    port: 4173,
+    proxy: { &#x27;/api&#x27;: backend, &#x27;/v/&#x27;: backend, &#x27;/docs&#x27;: backend, &#x27;/openapi.yaml&#x27;: backend },
+  },
+  build: { chunkSizeWarningLimit: 1500 },
+})</code></pre></div>
+</article>
+<article class="step" id="web-client"><label class="done"><input type="checkbox" data-step="web-client"><span>Selesai</span></label><h3>feature/api-client — satu klien HTTP</h3>
+<ul>
+<li>Membuka amplop <code>{data}</code> dan mengubah <code>{error}</code> menjadi <code>ApiError</code>.</li>
+<li>Saat 401, tukar refresh token <b>sekali</b> lalu ulangi request. Refresh token di server sekali pakai, jadi request yang gagal bersamaan harus berbagi satu proses refresh:</li>
+</ul>
+<div class="code"><div class="code-title">src/api/client.ts — single-flight refresh</div><button class="copy" type="button">Salin</button><pre><code class="lang-ts">let refreshing: Promise&lt;boolean&gt; | null = null
+
+function refreshOnce(): Promise&lt;boolean&gt; {
+  refreshing ??= doRefresh().finally(() =&gt; {
+    refreshing = null
+  })
+  return refreshing
+}</code></pre></div>
+</article>
+<article class="step" id="web-guard"><label class="done"><input type="checkbox" data-step="web-guard"><span>Selesai</span></label><h3>feature/authentication &amp; feature/onboarding — guard mengikuti status akun</h3>
+<div class="code"><div class="code-title">src/router/index.ts</div><button class="copy" type="button">Salin</button><pre><code class="lang-ts">router.beforeEach(async (to: RouteLocationNormalized) =&gt; {
+  const auth = useAuthStore()
+  const isNotFound = to.matched.some((r) =&gt; r.path === &#x27;/:pathMatch(.*)*&#x27;)
+  if (isNotFound) return true
+
+  if (!tokens.access) {
+    auth.reset()
+    if (to.meta.guest) return true
+    return { path: &#x27;/masuk&#x27;, query: to.fullPath !== &#x27;/&#x27; ? { lanjut: to.fullPath } : {} }
+  }
+
+  const me = auth.me ?? (await auth.loadMe().catch(() =&gt; null))
+  if (!me) return to.meta.guest ? true : { path: &#x27;/masuk&#x27; }
+
+  const next = nextStepFor(me)
+  if (to.meta.guest) return next
+
+  if (me.role === &#x27;admin&#x27;) {
+    // Admin memakai panel admin; halaman pengguna lain tetap boleh dibuka bila sudah siap.
+    if (to.meta.admin) return true
+    if (to.meta.step) return &#x27;/admin&#x27;
+    return me.pin_set ? true : &#x27;/admin&#x27;
+  }
+  if (to.meta.admin) return next
+
+  const required = me.status === &#x27;verified&#x27; &amp;&amp; !me.pin_set ? &#x27;pin&#x27; : stepOf[me.status]
+  if (required) return to.meta.step === required ? true : next
+  if (to.meta.step) return &#x27;/&#x27;
+  return true
+})</code></pre></div>
+<div class="note warn">Grup tata letak autentikasi memakai path <code>/_auth</code> dengan anak ber-path absolut. Kalau induknya <code>/</code>, rute itu menyaingi beranda pengguna dan halaman <code>/</code> tampil kosong — bug ini tertangkap oleh uji Playwright.</div>
+</article>
+<article class="step" id="web-stamp"><label class="done"><input type="checkbox" data-step="web-stamp"><span>Selesai</span></label><h3>feature/stamping — render PDF dan geser stempel</h3>
+<p>Halaman dirender pdf.js ke <code>&lt;canvas&gt;</code>. Stempel digeser dengan pointer events (mouse, sentuh, pena) atau tombol panah,
+dan posisinya disimpan ternormalisasi 0..1 — sama dengan aturan server.</p>
+<div class="code"><div class="code-title">src/views/user/StampView.vue — geser</div><button class="copy" type="button">Salin</button><pre><code class="lang-ts">// Geser dengan pointer (mouse, sentuh, pena).
+let drag: { px: number; py: number; x: number; y: number } | null = null
+function onDown(e: PointerEvent) {
+  if (step.value !== &#x27;position&#x27;) return
+  ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+  drag = { px: e.clientX, py: e.clientY, x: pos.value.x, y: pos.value.y }
+}
+function onMove(e: PointerEvent) {
+  if (!drag || !stageW.value) return
+  pos.value = { x: drag.x + (e.clientX - drag.px) / stageW.value, y: drag.y + (e.clientY - drag.py) / stageH.value }
+  clamp()
+}
+function onUp() {
+  drag = null
+}</code></pre></div>
+<div class="code"><div class="code-title">src/views/user/StampView.vue — kirim dengan Idempotency-Key</div><button class="copy" type="button">Salin</button><pre><code class="lang-ts">async function submitStamp(value: string) {
+  error.value = &#x27;&#x27;
+  submitting.value = true
+  try {
+    const res = await api.post&lt;StampResult&gt;(`/documents/${id}/stamp`, { stamp_position_id: positionId, pin: value }, { &#x27;Idempotency-Key&#x27;: stampKey })
+    if (res.status === &#x27;failed&#x27;) throw new ApiError(&#x27;STAMP_FAILED&#x27;, res.failure_reason ?? &#x27;Pembubuhan gagal. Saldo Anda tidak terpotong.&#x27;)
+    router.replace(`/dokumen/${id}?baru=1`)
+  } catch (e) {
+    pin.value = &#x27;&#x27;
+    if (e instanceof ApiError) {
+      if (e.code === &#x27;TIMEOUT&#x27; || e.code === &#x27;NETWORK&#x27;) {
+        error.value = `${e.message} Permintaan yang sama akan dikirim ulang tanpa memotong saldo dua kali.`
+        return
+      }
+      stampKey = newIdempotencyKey(&#x27;stamp&#x27;)
+      if (e.code === &#x27;DOCUMENT_ALREADY_STAMPED&#x27;) {
+        router.replace(`/dokumen/${id}`)
+        return
+      }
+      if (e.code === &#x27;INSUFFICIENT_BALANCE&#x27;) {
+        error.value = &#x27;Saldo e-Meterai Anda tidak mencukupi. Silakan lakukan pembelian terlebih dahulu.&#x27;
+        return
+      }
+      if (e.code === &#x27;PIN_LOCKED&#x27;) {
+        error.value = &#x27;PIN terkunci sementara karena terlalu banyak percobaan. Silakan coba lagi nanti.&#x27;
+        return
+      }
+    }
+    error.value = messageOf(e)
+  } finally {
+    submitting.value = false
+  }
+}</code></pre></div>
+</article>
+<article class="step" id="web-admin"><label class="done"><input type="checkbox" data-step="web-admin"><span>Selesai</span></label><h3>feature/admin-panel — dasbor, tinjauan identitas, pengguna</h3>
+<ul>
+<li>Foto KTP diambil sebagai blob dengan header Authorization lalu ditampilkan lewat <code>URL.createObjectURL</code> — tidak ada URL publik.</li>
+<li>Tolak wajib alasan 5–300 karakter; alasan ditampilkan ke pengguna.</li>
+<li>Tangguhkan meminta konfirmasi; setelahnya sesi pengguna langsung berakhir.</li>
+<li>Seluruh teks untuk pengguna memakai bahasa Indonesia baku (sapaan "Anda").</li>
+</ul>
+</article>
+<article class="step" id="web-test"><label class="done"><input type="checkbox" data-step="web-test"><span>Selesai</span></label><h3>feature/testing — Playwright end-to-end</h3>
+<div class="code"><button class="copy" type="button">Salin</button><pre><code class="lang-bash">pip install -r tests/requirements.txt
+playwright install chromium
+# terminal 1 (meteraiku-api): IDENTITY_AUTO_APPROVE=false go run ./cmd/api
+# terminal 2 (meteraiku-web): npm run dev
+npm run test:e2e        # daftar → admin setujui → beli → bubuhkan → pindai QR → tangguhkan</code></pre></div>
+</article>
+<article class="step" id="web-ci"><label class="done"><input type="checkbox" data-step="web-ci"><span>Selesai</span></label><h3>feature/ci — type-check &amp; build</h3><div class="code"><div class="code-title">.github/workflows/ci.yml</div><button class="copy" type="button">Salin</button><pre><code class="lang-yaml">name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Type-check and build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run type-check
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: meteraiku-web-dist
+          path: dist
+          retention-days: 7</code></pre></div></article></section>
+<section id="app"><h2>5 · Aplikasi Flutter (meteraiku-app)</h2><article class="step" id="app-run"><label class="done"><input type="checkbox" data-step="app-run"><span>Selesai</span></label><h3>Jalankan aplikasi terhadap API lokal</h3>
+<p>Aplikasi Flutter tidak diubah pada tahap ini. Folder platform (android/ios/web) tidak disimpan di repo; buat sekali:</p>
+<div class="code"><button class="copy" type="button">Salin</button><pre><code class="lang-bash">cd meteraiku-app
+flutter create . --org com.meteraiku --platforms=android,web
+flutter pub get
+flutter run -d chrome
+# di HP fisik: arahkan base URL aplikasi ke IP laptop, dan jalankan API dengan PUBLIC_BASE_URL=http://IP:8080</code></pre></div>
+<p>CI repo ini menjalankan <code>flutter analyze</code> di setiap push.</p>
+</article></section>
+<section id="jalankan"><h2>6 · Menjalankan semuanya</h2><article class="step" id="run-all"><label class="done"><input type="checkbox" data-step="run-all"><span>Selesai</span></label><h3>Empat terminal di VS Code</h3>
+<p>Pisah terminal dengan ikon split di panel terminal.</p>
+<div class="code"><button class="copy" type="button">Salin</button><pre><code class="lang-bash"># T1 — infrastruktur (meteraiku-api)
+docker compose up -d
+
+# T2 — API
+go mod tidy          # sekali saja
+go run ./cmd/api     # http://localhost:8080/healthz → ok, /docs → Swagger
+
+# T3 — web
+cd ../meteraiku-web &amp;&amp; npm install &amp;&amp; npm run dev    # http://localhost:5173
+
+# T4 — mobile (opsional)
+cd ../meteraiku-app &amp;&amp; flutter run -d chrome</code></pre></div>
+<table><thead><tr><th>Akun</th><th>Nomor</th><th>Kata sandi</th></tr></thead><tbody>
+<tr><td>Admin lokal</td><td><code>080000000000</code></td><td><code>admin12345</code></td></tr>
+<tr><td>Pengguna</td><td colspan="2">daftar sendiri di /daftar — kode OTP tampil di layar saat local</td></tr>
+</tbody></table>
+</article></section>
+<section id="push"><h2>7 · Push ke GitHub &amp; cek CI</h2><article class="step" id="push-create"><label class="done"><input type="checkbox" data-step="push-create"><span>Selesai</span></label><h3>Buat repo dan push semua branch + tag</h3>
+<div class="code"><button class="copy" type="button">Salin</button><pre><code class="lang-bash">gh auth login                       # sekali saja
+cd meteraiku-api
+gh repo create &lt;username&gt;/meteraiku-api --public --source . --remote origin
+git push -u origin main develop
+git push origin --all               # semua feature/*
+git push origin --tags              # v0.1.0, v0.2.0
+# ulangi untuk meteraiku-web dan meteraiku-app</code></pre></div>
+<div class="note info">Paket ini menyertakan <code>push-meteraiku.ps1</code> yang melakukan langkah di atas untuk ketiga repo sekaligus, termasuk membuat <code>go.sum</code> dengan <code>go mod tidy</code> dan meng-commit-nya.</div>
+</article>
+<article class="step" id="push-ci"><label class="done"><input type="checkbox" data-step="push-ci"><span>Selesai</span></label><h3>Pastikan CI hijau</h3>
+<ol>
+<li>Buka tab <b>Actions</b> di setiap repo. Workflow <b>CI</b> berjalan untuk <code>main</code> dan <code>develop</code>.</li>
+<li>meteraiku-api: job <i>build</i>, <i>openapi</i>, lalu <i>e2e</i> (± 3–4 menit).</li>
+<li>Bila merah, klik job → baca langkah yang gagal. Job e2e mencetak 200 baris log API terakhir.</li>
+<li>Tambahkan badge di README: <code>![CI](https://github.com/&lt;username&gt;/meteraiku-api/actions/workflows/ci.yml/badge.svg)</code></li>
+</ol>
+</article></section>
+<section id="masalah"><h2>8 · Masalah umum</h2>
+<table><thead><tr><th>Gejala</th><th>Penyebab</th><th>Solusi</th></tr></thead><tbody>
+<tr><td><code>missing go.sum entry</code></td><td>dependensi belum diunduh</td><td><code>go mod tidy</code></td></tr>
+<tr><td><code>gagal konek database</code></td><td>Postgres belum siap / port beda</td><td><code>docker compose ps</code>; port 5433</td></tr>
+<tr><td>Halaman web kosong / 502 di /api</td><td>API belum jalan</td><td>jalankan T2, cek <code>/healthz</code></td></tr>
+<tr><td>QR di HP membuka localhost</td><td><code>PUBLIC_BASE_URL</code> belum diisi</td><td>isi IP laptop, bubuhkan dokumen baru</td></tr>
+<tr><td>Login 423</td><td>5 kali salah</td><td>tunggu 15 menit, atau <code>docker compose exec redis redis-cli flushall</code> (lokal)</td></tr>
+<tr><td>Pengajuan identitas langsung disetujui</td><td><code>IDENTITY_AUTO_APPROVE</code> default true</td><td>jalankan API dengan <code>IDENTITY_AUTO_APPROVE=false</code></td></tr>
+<tr><td><code>scripts/run-e2e.sh</code> tidak jalan di PowerShell</td><td>skrip bash</td><td>pakai terminal Git Bash / WSL</td></tr>
+</tbody></table>
+</section>
+</main>
+</div>
+<script>
+(function () {
+  var KEY = 'meteraiku-tutorial';
+  var state = {};
+  try { state = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) {}
+  var boxes = document.querySelectorAll('input[data-step]');
+  function render() {
+    var n = 0;
+    boxes.forEach(function (b) {
+      b.checked = !!state[b.dataset.step];
+      b.closest('.step').classList.toggle('is-done', b.checked);
+      if (b.checked) n++;
+    });
+    document.getElementById('pc').textContent = n;
+    document.getElementById('pb').style.width = (boxes.length ? n / boxes.length * 100 : 0) + '%';
+  }
+  boxes.forEach(function (b) {
+    b.addEventListener('change', function () {
+      state[b.dataset.step] = b.checked;
+      try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+      render();
+    });
+  });
+  render();
+  document.querySelectorAll('table').forEach(function (t) {
+    var w = document.createElement('div'); w.className = 'tablewrap';
+    t.parentNode.insertBefore(w, t); w.appendChild(t);
+  });
+  document.querySelectorAll('.copy').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var text = btn.parentElement.querySelector('code').innerText;
+      var done = function () { btn.textContent = 'Tersalin'; setTimeout(function () { btn.textContent = 'Salin'; }, 1500); };
+      if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, function () {});
+    });
+  });
+  var root = document.documentElement;
+  try { var t = localStorage.getItem(KEY + '-theme'); if (t) root.dataset.theme = t; } catch (e) {}
+  document.getElementById('theme').addEventListener('click', function () {
+    var dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    root.dataset.theme = dark ? 'light' : 'dark';
+    try { localStorage.setItem(KEY + '-theme', root.dataset.theme); } catch (e) {}
+  });
+  var links = document.querySelectorAll('aside nav a');
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (en) {
+      if (en.isIntersecting) links.forEach(function (a) { a.classList.toggle('active', a.getAttribute('href') === '#' + en.target.id); });
+    });
+  }, { rootMargin: '-40% 0px -55% 0px' });
+  document.querySelectorAll('main section').forEach(function (s) { io.observe(s); });
+})();
+</script>
+</body>
+</html>

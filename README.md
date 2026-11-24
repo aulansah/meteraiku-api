@@ -8,7 +8,11 @@ and download the stamped PDF. Each stamped document carries a QR code that anyon
 > **not** an official Indonesian e-Meterai. Issuing official e-Meterai requires a partnership with a PERURI-licensed
 > distributor, which is not in place. See [Mock providers](#mock-providers-and-limitations).
 
-Companion app: [meteraiku-app](https://github.com/aulansah/meteraiku-app) (Flutter).
+Companion clients: [meteraiku-app](https://github.com/aulansah/meteraiku-app) (Flutter) and
+[meteraiku-web](https://github.com/aulansah/meteraiku-web) (Vue 3 — user web app and admin panel).
+
+**Interactive API docs:** run the server and open <http://localhost:8080/docs> (Swagger UI, served by the binary itself;
+raw spec at `/openapi.yaml`).
 
 ## Contents
 
@@ -23,6 +27,7 @@ Companion app: [meteraiku-app](https://github.com/aulansah/meteraiku-app) (Flutt
 - [Running locally](#running-locally)
 - [Testing](#testing)
 - [Mock providers and limitations](#mock-providers-and-limitations)
+- [CI](#ci)
 - [Git workflow](#git-workflow)
 
 ## Features
@@ -30,14 +35,20 @@ Companion app: [meteraiku-app](https://github.com/aulansah/meteraiku-app) (Flutt
 - **Auth:** phone + password registration, OTP verification (Redis, single-use, 3 attempts), JWT access tokens (15 min),
   rotating single-use refresh tokens stored as SHA-256 hashes, logout, password reset via OTP,
   login lockout after 5 failures.
-- **Identity verification:** KTP + selfie upload to private object storage, pluggable e-KYC provider.
+- **Identity verification:** KTP + selfie upload (JPEG/PNG checked by content, 5 MB) to private object storage, pluggable e-KYC provider,
+  or **manual review by an admin** (`IDENTITY_AUTO_APPROVE=false`) with a rejection reason shown to the user.
 - **Wallet:** server-authoritative stamp credit balance with **reserve → finalize / release** so a failed stamping never loses credit.
 - **Payments:** idempotent order creation, server-side pricing, HMAC-SHA256 signed webhooks, duplicate-webhook safe crediting, lazy order expiry.
 - **Documents:** PDF upload validated by content (magic bytes + page count via pdfcpu), 10 MB / 200-page limits, owner-only access, streamed download.
 - **Stamping:** page + normalized position, signature-zone guard, PIN with lockout, `Idempotency-Key` required,
   an atomic conditional update that lets only one concurrent request lock the document, stamped PDF stored with its SHA-256 fingerprint.
 - **Public verification:** `GET /v/{code}` page and `GET /api/v1/verify/{code}` JSON — minimal data, rate limited, unguessable 60-bit codes.
-- **Notifications:** payment and stamping events, unread count, mark-all-read.
+- **Notifications:** payment, stamping and identity-review events, unread count, mark-all-read.
+- **Admin:** role stored in the database and re-checked on every request; dashboard stats, identity review (photos streamed
+  through the API, never public URLs), user search, **suspend / activate** (suspension revokes refresh tokens *and* any
+  access token still in flight via a Redis revocation list), paginated orders and stamping history.
+- **API docs:** OpenAPI 3.0.3 spec embedded with `go:embed`, Swagger UI bundled (no CDN), and a unit test that walks the chi
+  router and fails if any route is missing from the spec.
 - **Ops:** auto SQL migrations on start, correlation IDs, structured error envelope, `/healthz`, graceful shutdown, config validation outside `local`.
 
 ## Tech stack
@@ -265,6 +276,25 @@ User-facing messages are in Bahasa Indonesia; codes are stable for clients.
 | GET | `/notifications` | List + `meta.unread_count` |
 | PATCH | `/notifications/read-all` | Mark all read |
 
+### Admin (`role = admin`, otherwise 403)
+
+List endpoints return `{"data": [...], "meta": {"total", "limit", "offset"}}` (`limit` ≤ 100, default 20).
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/admin/stats` | Users, pending reviews, revenue, credits sold/outstanding, stamping success/failure |
+| GET | `/admin/users?q=&status=` | Search by phone, filter by status; includes balance and document count |
+| POST | `/admin/users/{id}/suspend` | Suspend, revoke all sessions and outstanding access tokens (admins cannot be suspended) |
+| POST | `/admin/users/{id}/activate` | Restore to `verified` / `pending_verification` |
+| GET | `/admin/identity-verifications?status=pending` | Review queue (`pending` = submitted + in_review) |
+| GET | `/admin/identity-verifications/{id}/ktp\|selfie` | Stream the uploaded photo |
+| POST | `/admin/identity-verifications/{id}/approve` | Approve; user can set a PIN |
+| POST | `/admin/identity-verifications/{id}/reject` | `{reason}` 5–300 chars; user may resubmit |
+| GET | `/admin/orders?status=` | All orders |
+| GET | `/admin/stamps?status=` | All stamping requests with public codes |
+
+The local admin account is created on start from `ADMIN_PHONE` / `ADMIN_PASSWORD` (defaults in `local`: `080000000000` / `admin12345`).
+
 Every `/documents/{id}/…` and `/orders/{id}/…` route returns **404** for resources owned by another user, so their existence is not leaked.
 
 ## Key flows
@@ -356,6 +386,8 @@ All settings come from environment variables; defaults match `docker-compose.yml
 | `PAYMENT_WEBHOOK_SECRET` | dev value | HMAC key for webhooks |
 | `MIGRATIONS_DIR` | `migrations` | Empty disables auto-migration |
 | `STAMPING_PROVIDER` | `mock` | `mock-fail` makes every stamping fail (local only) |
+| `IDENTITY_AUTO_APPROVE` | `true` | `false` sends every identity submission to the admin review queue |
+| `ADMIN_PHONE` / `ADMIN_PASSWORD` | `080000000000` / `admin12345` in `local` | Seeded admin account; password ≥ 12 chars required outside `local` |
 
 ## Running locally
 
@@ -379,11 +411,12 @@ Panduan langkah demi langkah dalam Bahasa Indonesia: [docs/panduan-menjalankan.m
 ## Testing
 
 ```bash
-go test ./...                                   # unit tests
+go test ./...                                   # unit tests (incl. route ↔ OpenAPI coverage, JWT + revocation)
 STAMP_TEST_PDF=sample.pdf go test ./internal/providers/   # stamps a real PDF
 
-pip install requests pymupdf opencv-contrib-python-headless
+make e2e-deps                                   # requests, pymupdf, opencv, openapi-spec-validator
 python tests/e2e.py                             # against a running API in local mode
+make e2e-all                                    # builds, then runs every suite against fresh API processes (same as CI)
 ```
 
 `tests/e2e.py` runs 98 checks end to end: registration and OTP, sessions and refresh rotation, identity and PIN,
@@ -392,7 +425,13 @@ stamping with idempotency, **decoding the QR from the rendered stamped PDF**, ve
 four concurrent stamping requests (exactly one wins), cross-user isolation on every route, notifications,
 history consistency, PIN and login lockouts, logout and password reset.
 
+`tests/e2e_admin.py` (45 checks, `IDENTITY_AUTO_APPROVE=false`) covers role checks, upload validation, the review queue,
+reject → resubmit → approve, notifications, stats, pagination limits, and suspension: the user's existing access token is
+rejected immediately, refresh fails, login returns `ACCOUNT_SUSPENDED`, and activation restores access.
+
 `tests/e2e_failure.py` covers provider failure: credit is released, the document can be stamped again.
+
+The browser flow (user + admin, Playwright) lives in `meteraiku-web/tests/e2e_web.py`.
 
 ## Mock providers and limitations
 
@@ -400,16 +439,26 @@ history consistency, PIN and login lockouts, logout and password reset.
 |---|---|---|
 | Stamping | `MockStampingProvider` embeds a MeteraiKu QR mark. **Not an official e-Meterai** | PERURI-licensed distributor integration |
 | Payment | Fake instructions; real HMAC webhook verification | Payment gateway |
-| Identity | Always approved | e-KYC provider |
+| Identity | Auto-approve, or manual admin review | e-KYC provider (Dukcapil-backed) |
 | OTP delivery | Returned in response (`local`) or logged | SMS gateway |
 
 Other known gaps: asynchronous stamping providers are handled only up to `processing` (no result webhook yet);
 the signature zone is a fixed bottom-right area; the public verification rate limit is in memory per process;
 `audit_logs` is not written yet. Full list in [CHECKLIST.md](CHECKLIST.md).
 
+## CI
+
+GitHub Actions (`.github/workflows/ci.yml`) on every push and PR to `main` / `develop`:
+
+1. **build** — `gofmt` check, `go vet`, `go test -race`, `go build`
+2. **openapi** — `openapi-spec-validator internal/webui/openapi.yaml`
+3. **e2e** — Postgres 16 and Redis 7 service containers plus an S3-compatible server (moto), then
+   `scripts/run-e2e.sh` runs the happy-path, admin and failure suites against freshly started API processes
+
 ## Git workflow
 
-- `main` — releasable; `develop` — integration; `feature/*` branches merged into `develop` with `--no-ff`.
+- `main` — releasable, tagged (`v0.1.0` core API, `v0.2.0` admin + Swagger + CI); `develop` — integration;
+  `feature/*` branches merged into `develop` with `--no-ff`.
 - Commits follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat(stamping): …`, `fix(payment): …`, `docs: …`).
 
 Interview notes per module (Bahasa Indonesia): [docs/interview](docs/interview).

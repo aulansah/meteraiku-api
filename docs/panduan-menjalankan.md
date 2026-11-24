@@ -21,6 +21,14 @@ go run ./cmd/api
 
 Migrasi berjalan otomatis. Cek `http://localhost:8080/healthz` → `ok`.
 
+- Dokumentasi API interaktif (Swagger UI): http://localhost:8080/docs
+- Akun admin lokal: `080000000000` / `admin12345` (dibuat otomatis saat API start).
+- Verifikasi identitas ditinjau admin (bukan otomatis):
+
+```powershell
+$env:IDENTITY_AUTO_APPROVE="false"; go run ./cmd/api
+```
+
 Agar QR di PDF bisa dipindai dari ponsel, jalankan dengan IP komputer:
 
 ```powershell
@@ -44,7 +52,18 @@ python tests/e2e_failure.py fail state.json               # terminal 2
 python tests/e2e_failure.py retry state.json
 ```
 
-## 4. Semua di dalam container
+Semua suite sekaligus (sama dengan CI, butuh Git Bash/WSL karena skripnya bash):
+
+```bash
+make e2e-all
+```
+
+## 4. Web (pengguna + admin)
+
+Lihat repo `meteraiku-web`: `npm install` lalu `npm run dev` → http://localhost:5173.
+Tutorial lengkap dari VS Code sampai push: buka `docs/tutorial.html` di repo ini.
+
+## 5. Semua di dalam container
 
 ```bash
 docker compose --profile app up -d --build

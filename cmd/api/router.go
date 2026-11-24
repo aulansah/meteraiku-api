@@ -29,6 +29,7 @@ type handlers struct {
 	identity     *identity.Handler
 	notification *notification.Handler
 	admin        *admin.Handler
+	revocations  middleware.RevocationChecker // boleh nil (uji rute)
 }
 
 // newRouter menyusun seluruh rute HTTP. Dipisah dari main() agar daftar
@@ -65,7 +66,7 @@ func newRouter(cfg config.Config, h handlers, ping func(context.Context) error) 
 
 		// Terproteksi — wajib Bearer token (Phase 6.23-6.24)
 		r.Group(func(r chi.Router) {
-			r.Use(middleware.Auth(cfg.JWTSecret))
+			r.Use(middleware.Auth(cfg.JWTSecret, h.revocations))
 			auth.RegisterProtectedRoutes(r, h.auth)
 			wallet.RegisterRoutes(r, h.wallet)
 			stamping.RegisterRoutes(r, h.stamping)

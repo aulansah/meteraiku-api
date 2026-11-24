@@ -21,6 +21,7 @@ import (
 	"meteraiku-backend/internal/modules/stamping"
 	"meteraiku-backend/internal/modules/wallet"
 	"meteraiku-backend/internal/providers"
+	"meteraiku-backend/internal/revocation"
 )
 
 func main() {
@@ -84,7 +85,9 @@ func main() {
 		stampingProvider, storage, notificationRepo, cfg.PublicBaseURL)
 
 	identityHandler := identity.NewHandler(identity.NewRepository(pool, storage, providers.NewMockIdentityVerifier(cfg.IdentityAutoApprove)))
-	adminHandler := admin.NewHandler(admin.NewRepository(pool), storage, notificationRepo)
+	// Umur kunci = umur access token (15 menit) + jeda jam.
+	revocations := revocation.New(redisClient, 20*time.Minute)
+	adminHandler := admin.NewHandler(admin.NewRepository(pool), storage, notificationRepo, revocations)
 
 	if cfg.AdminPhone != "" {
 		created, err := authRepo.EnsureAdmin(ctx, cfg.AdminPhone, cfg.AdminPassword)
@@ -102,6 +105,7 @@ func main() {
 	r := newRouter(cfg, handlers{
 		auth: authHandler, wallet: walletHandler, stamping: stampingHandler, document: documentHandler,
 		payment: paymentHandler, identity: identityHandler, notification: notificationHandler, admin: adminHandler,
+		revocations: revocations,
 	}, pool.Ping)
 
 	srv := &http.Server{

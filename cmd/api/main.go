@@ -10,12 +10,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/go-chi/chi/v5"
-	chimw "github.com/go-chi/chi/v5/middleware"
-
 	"meteraiku-backend/internal/config"
 	"meteraiku-backend/internal/db"
-	"meteraiku-backend/internal/middleware"
 	"meteraiku-backend/internal/modules/admin"
 	"meteraiku-backend/internal/modules/auth"
 	"meteraiku-backend/internal/modules/document"
@@ -25,7 +21,6 @@ import (
 	"meteraiku-backend/internal/modules/stamping"
 	"meteraiku-backend/internal/modules/wallet"
 	"meteraiku-backend/internal/providers"
-	"meteraiku-backend/internal/webui"
 )
 
 func main() {
@@ -104,44 +99,10 @@ func main() {
 	paymentHandler := payment.NewHandler(payment.NewRepository(pool, walletRepo),
 		providers.NewMockPaymentProcessor(cfg.WebhookSecret), notificationRepo, cfg.IsLocal())
 
-	r := chi.NewRouter()
-	r.Use(chimw.Recoverer)
-	r.Use(middleware.CorrelationID)
-	r.Use(chimw.Logger)
-	if cfg.IsLocal() {
-		r.Use(middleware.LocalCORS) // untuk flutter run -d chrome
-	}
-	r.Use(chimw.StripSlashes) // "/documents/" dan "/documents" diperlakukan sama
-
-	r.Get("/healthz", func(w http.ResponseWriter, r *http.Request) {
-		if err := pool.Ping(r.Context()); err != nil {
-			http.Error(w, "database tidak terjangkau", http.StatusServiceUnavailable)
-			return
-		}
-		w.Write([]byte("ok"))
-	})
-	// Halaman yang terbuka saat QR pada dokumen dipindai.
-	r.Get("/v/{code}", webui.VerifyPage)
-
-	r.Route("/api/v1", func(r chi.Router) {
-		// Publik — tidak butuh Bearer token
-		auth.RegisterRoutes(r, authHandler)
-		payment.RegisterWebhookRoutes(r, paymentHandler)  // dipanggil penyedia, bertanda tangan HMAC
-		stamping.RegisterPublicRoutes(r, stampingHandler) // GET /verify/{code}
-
-		// Terproteksi — wajib Bearer token (Phase 6.23-6.24)
-		r.Group(func(r chi.Router) {
-			r.Use(middleware.Auth(cfg.JWTSecret))
-			auth.RegisterProtectedRoutes(r, authHandler)
-			wallet.RegisterRoutes(r, walletHandler)
-			stamping.RegisterRoutes(r, stampingHandler)
-			document.RegisterRoutes(r, documentHandler)
-			payment.RegisterProtectedRoutes(r, paymentHandler)
-			identity.RegisterRoutes(r, identityHandler)
-			notification.RegisterRoutes(r, notificationHandler)
-			admin.RegisterRoutes(r, adminHandler)
-		})
-	})
+	r := newRouter(cfg, handlers{
+		auth: authHandler, wallet: walletHandler, stamping: stampingHandler, document: documentHandler,
+		payment: paymentHandler, identity: identityHandler, notification: notificationHandler, admin: adminHandler,
+	}, pool.Ping)
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,

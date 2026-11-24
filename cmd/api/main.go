@@ -16,6 +16,7 @@ import (
 	"meteraiku-backend/internal/config"
 	"meteraiku-backend/internal/db"
 	"meteraiku-backend/internal/middleware"
+	"meteraiku-backend/internal/modules/admin"
 	"meteraiku-backend/internal/modules/auth"
 	"meteraiku-backend/internal/modules/document"
 	"meteraiku-backend/internal/modules/identity"
@@ -88,6 +89,17 @@ func main() {
 		stampingProvider, storage, notificationRepo, cfg.PublicBaseURL)
 
 	identityHandler := identity.NewHandler(identity.NewRepository(pool, storage, providers.NewMockIdentityVerifier(cfg.IdentityAutoApprove)))
+	adminHandler := admin.NewHandler(admin.NewRepository(pool), storage, notificationRepo)
+
+	if cfg.AdminPhone != "" {
+		created, err := authRepo.EnsureAdmin(ctx, cfg.AdminPhone, cfg.AdminPassword)
+		if err != nil {
+			log.Fatalf("gagal menyiapkan akun admin: %v", err)
+		}
+		if created {
+			log.Printf("akun admin dibuat: %s", cfg.AdminPhone)
+		}
+	}
 
 	paymentHandler := payment.NewHandler(payment.NewRepository(pool, walletRepo),
 		providers.NewMockPaymentProcessor(cfg.WebhookSecret), notificationRepo, cfg.IsLocal())
@@ -127,6 +139,7 @@ func main() {
 			payment.RegisterProtectedRoutes(r, paymentHandler)
 			identity.RegisterRoutes(r, identityHandler)
 			notification.RegisterRoutes(r, notificationHandler)
+			admin.RegisterRoutes(r, adminHandler)
 		})
 	})
 

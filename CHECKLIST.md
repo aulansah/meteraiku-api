@@ -10,8 +10,8 @@ Legend: [x] done and covered by tests · [~] partial · [ ] not started
 - [x] Error envelope with stable codes + correlation ID
 - [x] Health check, graceful shutdown, server timeouts
 - [x] Docker Compose (Postgres :5433, Redis, MinIO) + API image (`--profile app`)
-- [ ] CI pipeline (build, vet, unit + e2e tests)
-- [ ] OpenAPI / Swagger spec
+- [x] CI pipeline (gofmt, vet, race tests, build, OpenAPI validation, e2e with service containers)
+- [x] OpenAPI 3 spec + embedded Swagger UI at `/docs`, route coverage test
 
 ## Auth
 - [x] Register (bcrypt), phone validation
@@ -20,14 +20,16 @@ Legend: [x] done and covered by tests · [~] partial · [ ] not started
 - [x] JWT access token (15 min, `typ=access`, HS256 only)
 - [x] Rotating single-use refresh tokens (SHA-256 at rest), logout, revoke-all on password reset
 - [x] Password reset via OTP, no account enumeration
+- [x] Immediate access-token revocation on suspension (Redis, TTL = token lifetime)
 - [x] Transaction PIN with lockout (5 failures / 15 min)
 - [ ] SMS gateway (OTP is returned in `local`, logged elsewhere)
 - [ ] Biometric unlock on device
 
 ## Identity
 - [x] KTP + selfie upload to private bucket
-- [~] e-KYC provider (mock auto-approves)
-- [ ] Manual review / rejection flow
+- [x] Image validation by content (JPEG/PNG, 5 MB)
+- [x] Manual admin review: approve / reject with reason, resubmission, notifications
+- [~] e-KYC provider (mock auto-approves when `IDENTITY_AUTO_APPROVE=true`)
 
 ## Wallet
 - [x] Server-authoritative balance in stamp units
@@ -63,6 +65,14 @@ Legend: [x] done and covered by tests · [~] partial · [ ] not started
 - [x] Minimal public data, uniform 404, per-IP rate limit
 - [ ] Rate limit in Redis (shared across instances)
 
+## Admin
+- [x] Role in database, checked per request (`RequireAdmin` → 403)
+- [x] Dashboard stats, user search + status filter, pagination with capped limit
+- [x] Suspend / activate (admins protected), sessions and access tokens revoked
+- [x] Orders and stamping history
+- [ ] Audit trail of admin actions
+- [ ] Granular admin roles (reviewer vs. super admin)
+
 ## Notifications
 - [x] Payment + stamping events, unread count, mark all read
 - [ ] Push notifications
@@ -72,5 +82,6 @@ Legend: [x] done and covered by tests · [~] partial · [ ] not started
 - [ ] Write `audit_logs` for login, payment, stamping, download
 - [ ] Metrics / tracing (OpenTelemetry, Prometheus)
 
-## Mobile app
-See [meteraiku-app CHECKLIST](https://github.com/aulansah/meteraiku-app#progress).
+## Clients
+- Mobile: see [meteraiku-app](https://github.com/aulansah/meteraiku-app#progress).
+- Web + admin panel: [meteraiku-web](https://github.com/aulansah/meteraiku-web) — covered by a Playwright end-to-end test.

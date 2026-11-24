@@ -14,6 +14,8 @@ bug yang **benar-benar terjadi** di proyek ini, dan minimal lima pertanyaan inte
 | 06 | [Pembubuhan (stamping)](06-stamping.md) |
 | 07 | [Verifikasi publik via QR](07-verification.md) |
 | 08 | [Testing](08-testing.md) |
+| 09 | [Panel admin & pencabutan sesi](09-admin.md) |
+| 10 | [OpenAPI/Swagger & CI](10-docs-ci.md) |
 
 Tips: saat menjawab, sebut **trade-off** dan **apa yang akan diubah di produksi**. Pewawancara lebih menghargai
 "saya tahu batasannya" daripada klaim sempurna.

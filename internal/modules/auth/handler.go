@@ -144,6 +144,10 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 			apierror.Write(w, http.StatusUnauthorized, apierror.CodeInvalidCredentials, "Nomor telepon atau password salah", cid, false)
 			return
 		}
+		if errors.Is(err, ErrSuspended) {
+			apierror.Write(w, http.StatusForbidden, "ACCOUNT_SUSPENDED", "Akun Anda ditangguhkan. Silakan hubungi layanan pelanggan", cid, false)
+			return
+		}
 		apierror.Write(w, http.StatusInternalServerError, apierror.CodeInternal, "Terjadi kesalahan", cid, true)
 		return
 	}

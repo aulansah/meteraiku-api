@@ -85,7 +85,7 @@ th { color:var(--text2); font-weight:600; font-size:13px }
   <div class="sub">Tutorial build · v0.2.0</div>
   <nav><a href="#gambaran">Gambaran proyek</a>
 <a href="#alat">1 · Siapkan alat & VS Code</a>
-<a href="#git">2 · Alur Git: main, develop, feature/*</a>
+<a href="#git">2 · Alur Git: master, qa, dev, feature/*</a>
 <a href="#backend">3 · Backend Go (meteraiku-api)</a>
 <a href="#web">4 · Web Vue (meteraiku-web)</a>
 <a href="#app">5 · Aplikasi Flutter (meteraiku-app)</a>
@@ -118,12 +118,12 @@ siapa pun untuk memeriksa catatan pembubuhannya (waktu, halaman, dan sidik jari 
 <table>
 <thead><tr><th>Repo</th><th>Isi</th><th>Branch</th></tr></thead>
 <tbody>
-<tr><td><code>meteraiku-api</code></td><td>REST API, migrasi SQL, Swagger UI, uji e2e, CI</td><td><code>main</code>, <code>develop</code>, <code>feature/*</code></td></tr>
-<tr><td><code>meteraiku-web</code></td><td>Web pengguna + panel admin, uji Playwright, CI</td><td><code>main</code>, <code>develop</code>, <code>feature/*</code></td></tr>
-<tr><td><code>meteraiku-app</code></td><td>Aplikasi Flutter (tidak diubah di tahap ini) + CI analyze</td><td><code>main</code>, <code>develop</code>, <code>feature/*</code></td></tr>
+<tr><td><code>meteraiku-api</code></td><td>REST API, migrasi SQL, Swagger UI, uji e2e, CI</td><td><code>master</code>, <code>qa</code>, <code>dev</code>, <code>feature/*</code></td></tr>
+<tr><td><code>meteraiku-web</code></td><td>Web pengguna + panel admin, uji Playwright, CI</td><td><code>master</code>, <code>qa</code>, <code>dev</code>, <code>feature/*</code></td></tr>
+<tr><td><code>meteraiku-app</code></td><td>Aplikasi Flutter (tidak diubah di tahap ini) + CI analyze</td><td><code>master</code>, <code>qa</code>, <code>dev</code>, <code>feature/*</code></td></tr>
 </tbody></table>
 <p>Urutan tutorial ini sama dengan urutan riwayat git: setiap langkah = satu <code>feature/*</code> branch yang di-merge
-ke <code>develop</code>. Centang <i>Selesai</i> di tiap langkah; progresnya tersimpan di browser.</p>
+ke <code>dev</code>. Centang <i>Selesai</i> di tiap langkah; progresnya tersimpan di browser.</p>
 </section>
 <section id="alat"><h2>1 · Siapkan alat & VS Code</h2><article class="step" id="alat-install"><label class="done"><input type="checkbox" data-step="alat-install"><span>Selesai</span></label><h3>Pasang perangkat lunak</h3>
 <table><thead><tr><th>Alat</th><th>Versi</th><th>Cek</th></tr></thead><tbody>
@@ -151,34 +151,41 @@ ke <code>develop</code>. Centang <i>Selesai</i> di tiap langkah; progresnya ters
 <tr><td><b>YAML</b> (Red Hat)</td><td>validasi OpenAPI &amp; workflow CI</td></tr>
 <tr><td><b>Python</b></td><td>uji e2e</td></tr>
 </tbody></table>
-<div class="code"><div class="code-title">Identitas Git (sekali saja — pakai nama &amp; email akun GitHub Anda)</div><button class="copy" type="button">Salin</button><pre><code class="lang-bash"># Setelah ekstensi Go terpasang: Ctrl+Shift+P → &quot;Go: Install/Update Tools&quot; → pilih semua
+<div class="code"><div class="code-title">Identitas Git — pakai email noreply GitHub agar email pribadi tidak tampil di riwayat</div><button class="copy" type="button">Salin</button><pre><code class="lang-bash"># Setelah ekstensi Go terpasang: Ctrl+Shift+P → &quot;Go: Install/Update Tools&quot; → pilih semua
 git config --global user.name  &quot;Nama Anda&quot;
-git config --global user.email &quot;email-github-anda@example.com&quot;
-git config --global init.defaultBranch main</code></pre></div>
+git config --global user.email &quot;&lt;username&gt;@users.noreply.github.com&quot;
+git config --global init.defaultBranch master</code></pre></div>
 </article></section>
-<section id="git"><h2>2 · Alur Git: main, develop, feature/*</h2><article class="step" id="git-flow"><label class="done"><input type="checkbox" data-step="git-flow"><span>Selesai</span></label><h3>Aturan main</h3>
+<section id="git"><h2>2 · Alur Git: master, qa, dev, feature/*</h2><article class="step" id="git-flow"><label class="done"><input type="checkbox" data-step="git-flow"><span>Selesai</span></label><h3>Aturan main</h3>
 <ul>
-<li><code>main</code> — hanya kode rilis, diberi tag (<code>v0.1.0</code>, <code>v0.2.0</code>).</li>
-<li><code>develop</code> — integrasi. Semua fitur masuk ke sini.</li>
-<li><code>feature/&lt;nama&gt;</code> — satu fitur, dibuat dari <code>develop</code>, di-merge balik dengan <code>--no-ff</code> agar jejak fitur tetap terlihat.</li>
+<li><code>master</code> — hanya kode rilis, diberi tag (<code>v0.1.0</code>, <code>v0.2.0</code>).</li>
+<li><code>qa</code> — pengujian sebelum rilis.</li>
+<li><code>dev</code> — integrasi. Semua fitur masuk ke sini.</li>
+<li><code>feature/&lt;nama&gt;</code> — satu fitur, dibuat dari <code>dev</code>, di-merge balik dengan <code>--no-ff</code> agar jejak fitur tetap terlihat.</li>
+<li>Promosi <code>dev → qa → master</code> hanya saat rilis, lalu diberi tag.</li>
 <li>Pesan commit mengikuti <b>Conventional Commits</b>: <code>feat(scope): …</code>, <code>fix: …</code>, <code>test: …</code>, <code>docs: …</code>, <code>ci: …</code>, <code>chore: …</code>.</li>
 </ul>
-<div class="code"><button class="copy" type="button">Salin</button><pre><code class="lang-bash">git init -b main
+<div class="code"><button class="copy" type="button">Salin</button><pre><code class="lang-bash">git init -b master
+git config user.name  &quot;Nama Anda&quot;
+git config user.email &quot;&lt;username&gt;@users.noreply.github.com&quot;
 git commit --allow-empty -m &quot;chore: initial commit&quot;
-git checkout -b develop
+git branch qa
+git checkout -b dev
 
 # setiap fitur
-git checkout -b feature/authentication develop
+git checkout -b feature/authentication dev
 #   ... kerjakan, uji ...
 git add -A
 git commit -m &quot;feat(auth): add register, otp and login&quot;
-git checkout develop
-git merge --no-ff feature/authentication -m &quot;Merge branch &#x27;feature/authentication&#x27; into develop&quot;
+git checkout dev
+git merge --no-ff feature/authentication -m &quot;Merge branch &#x27;feature/authentication&#x27; into dev&quot;
 
 # rilis
-git checkout main
-git merge --no-ff develop -m &quot;chore(release): v0.2.0&quot;
-git tag -a v0.2.0 -m &quot;v0.2.0&quot;</code></pre></div>
+git checkout qa
+git merge --no-ff dev -m &quot;Merge branch &#x27;dev&#x27; into qa&quot;
+git checkout master
+git merge --no-ff qa -m &quot;Merge branch &#x27;qa&#x27; into master: release v0.2.0&quot;
+git tag -a v0.2.0 -m &quot;Release v0.2.0&quot;</code></pre></div>
 </article></section>
 <section id="backend"><h2>3 · Backend Go (meteraiku-api)</h2><article class="step" id="be-setup"><label class="done"><input type="checkbox" data-step="be-setup"><span>Selesai</span></label><h3>feature/project-setup — kerangka modular monolith</h3>
 <div class="code"><button class="copy" type="button">Salin</button><pre><code class="lang-bash">mkdir meteraiku-api &amp;&amp; cd meteraiku-api
@@ -694,9 +701,9 @@ echo &quot;All end-to-end suites passed.&quot;</code></pre></div>
 
 on:
   push:
-    branches: [main, develop]
+    branches: [master, qa, dev]
   pull_request:
-    branches: [main, develop]
+    branches: [master, qa, dev]
 
 permissions:
   contents: read
@@ -931,9 +938,9 @@ npm run test:e2e        # daftar → admin setujui → beli → bubuhkan → pin
 
 on:
   push:
-    branches: [main, develop]
+    branches: [master, qa, dev]
   pull_request:
-    branches: [main, develop]
+    branches: [master, qa, dev]
 
 permissions:
   contents: read
@@ -988,15 +995,17 @@ cd ../meteraiku-app &amp;&amp; flutter run -d chrome</code></pre></div>
 <div class="code"><button class="copy" type="button">Salin</button><pre><code class="lang-bash">gh auth login                       # sekali saja
 cd meteraiku-api
 gh repo create &lt;username&gt;/meteraiku-api --public --source . --remote origin
-git push -u origin main develop
-git push origin --all               # semua feature/*
+git push -u origin master
+git push -u origin qa
+git push -u origin dev
+git push -u origin feature/admin    # dan seterusnya untuk tiap feature/*
 git push origin --tags              # v0.1.0, v0.2.0
 # ulangi untuk meteraiku-web dan meteraiku-app</code></pre></div>
 <div class="note info">Paket ini menyertakan <code>push-meteraiku.ps1</code> yang melakukan langkah di atas untuk ketiga repo sekaligus, termasuk membuat <code>go.sum</code> dengan <code>go mod tidy</code> dan meng-commit-nya.</div>
 </article>
 <article class="step" id="push-ci"><label class="done"><input type="checkbox" data-step="push-ci"><span>Selesai</span></label><h3>Pastikan CI hijau</h3>
 <ol>
-<li>Buka tab <b>Actions</b> di setiap repo. Workflow <b>CI</b> berjalan untuk <code>main</code> dan <code>develop</code>.</li>
+<li>Buka tab <b>Actions</b> di setiap repo. Workflow <b>CI</b> berjalan untuk <code>master</code>, <code>qa</code>, dan <code>dev</code>.</li>
 <li>meteraiku-api: job <i>build</i>, <i>openapi</i>, lalu <i>e2e</i> (± 3–4 menit).</li>
 <li>Bila merah, klik job → baca langkah yang gagal. Job e2e mencetak 200 baris log API terakhir.</li>
 <li>Tambahkan badge di README: <code>![CI](https://github.com/&lt;username&gt;/meteraiku-api/actions/workflows/ci.yml/badge.svg)</code></li>

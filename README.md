@@ -448,7 +448,7 @@ the signature zone is a fixed bottom-right area; the public verification rate li
 
 ## CI
 
-GitHub Actions (`.github/workflows/ci.yml`) on every push and PR to `main` / `develop`:
+GitHub Actions (`.github/workflows/ci.yml`) on every push and PR to `master`, `qa` and `dev`:
 
 1. **build** — `gofmt` check, `go vet`, `go test -race`, `go build`
 2. **openapi** — `openapi-spec-validator internal/webui/openapi.yaml`
@@ -457,8 +457,9 @@ GitHub Actions (`.github/workflows/ci.yml`) on every push and PR to `main` / `de
 
 ## Git workflow
 
-- `main` — releasable, tagged (`v0.1.0` core API, `v0.2.0` admin + Swagger + CI); `develop` — integration;
-  `feature/*` branches merged into `develop` with `--no-ff`.
+- `master` — releases, tagged (`v0.1.0` core API, `v0.2.0` admin + Swagger + CI); `qa` — testing; `dev` — integration.
+- One feature per `feature/<name>` branch from `dev`, merged back with `--no-ff`.
+- Promotion: `dev` → `qa` → `master`, then an annotated tag `vX.Y.Z`.
 - Commits follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat(stamping): …`, `fix(payment): …`, `docs: …`).
 
 Interview notes per module (Bahasa Indonesia): [docs/interview](docs/interview).

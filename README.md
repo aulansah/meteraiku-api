@@ -1,77 +1,92 @@
 # MeteraiKu API
 
-Backend for **MeteraiKu**, a mobile app for stamping PDF documents with a verifiable proof-of-stamping mark.
-Users register, verify their identity, buy stamp credits, upload a PDF, choose a page and position, confirm with a PIN,
-and download the stamped PDF. Each stamped document carries a QR code that anyone can scan to verify the record.
+MeteraiKu is a document stamping service written in Go with **chi, pgx and PostgreSQL**. A user buys stamp credits,
+uploads a PDF, places the stamp on a page, confirms with a PIN and downloads the stamped file. Every stamped PDF carries
+a QR code that anyone can scan to check the stamping record. The backend handles the parts that break in real systems:
+a credit is never lost or charged twice, only one of many concurrent stamping requests wins, refresh tokens rotate,
+suspended accounts lose access immediately, and every error has one consistent shape.
 
-> **Status:** MVP with mock providers. The stamp embedded today is a MeteraiKu proof-of-stamping mark with a QR code —
-> **not** an official Indonesian e-Meterai. Issuing official e-Meterai requires a partnership with a PERURI-licensed
-> distributor, which is not in place. See [Mock providers](#mock-providers-and-limitations).
+<p align="center"><img src="docs/screenshots/qr-ke-verifikasi.jpg" width="760" alt="QR pada PDF bermeterai membuka halaman verifikasi"></p>
 
-Companion clients: [meteraiku-app](https://github.com/aulansah/meteraiku-app) (Flutter) and
-[meteraiku-web](https://github.com/aulansah/meteraiku-web) (Vue 3 — user web app and admin panel).
+> The mark is an original MeteraiKu proof-of-stamping QR, **not** an official Indonesian e-Meterai. Issuing official
+> e-Meterai requires a PERURI-licensed distributor; the code keeps that behind a `StampingProvider` interface.
 
-**Interactive API docs:** run the server and open <http://localhost:8080/docs> (Swagger UI, served by the binary itself;
-raw spec at `/openapi.yaml`).
+Visual docs: [`docs/tutorial.html`](docs/tutorial.html) walks through the whole build from opening VS Code to green CI.
+Interactive API docs are served by the binary at <http://localhost:8080/docs> (Swagger UI). Clients:
+[meteraiku-web](https://github.com/aulansah/meteraiku-web) (Vue 3, user app and admin panel) and
+[meteraiku-app](https://github.com/aulansah/meteraiku-app) (Flutter).
 
-## Contents
+![CI](https://github.com/aulansah/meteraiku-api/actions/workflows/ci.yml/badge.svg)
 
-- [Features](#features)
-- [Tech stack](#tech-stack)
+## Table of contents
+
+- [Business requirements](#business-requirements)
+- [Technology stack](#technology-stack)
 - [Architecture](#architecture)
 - [Project structure](#project-structure)
-- [Database (ERD)](#database-erd)
-- [API reference](#api-reference)
-- [Key flows](#key-flows)
-- [Configuration](#configuration)
-- [Running locally](#running-locally)
+- [Database design](#database-design)
+- [Getting started](#getting-started)
+- [Environment variables](#environment-variables)
+- [API documentation](#api-documentation)
+- [Authentication flow](#authentication-flow)
+- [Purchase and payment flow](#purchase-and-payment-flow)
+- [Stamping flow](#stamping-flow)
+- [Public verification](#public-verification)
+- [Admin](#admin)
 - [Testing](#testing)
-- [Mock providers and limitations](#mock-providers-and-limitations)
 - [CI](#ci)
 - [Git workflow](#git-workflow)
+- [Known limitations](#known-limitations)
 
-## Features
+## Business requirements
 
-- **Auth:** phone + password registration, OTP verification (Redis, single-use, 3 attempts), JWT access tokens (15 min),
-  rotating single-use refresh tokens stored as SHA-256 hashes, logout, password reset via OTP,
-  login lockout after 5 failures.
-- **Identity verification:** KTP + selfie upload (JPEG/PNG checked by content, 5 MB) to private object storage, pluggable e-KYC provider,
-  or **manual review by an admin** (`IDENTITY_AUTO_APPROVE=false`) with a rejection reason shown to the user.
-- **Wallet:** server-authoritative stamp credit balance with **reserve → finalize / release** so a failed stamping never loses credit.
-- **Payments:** idempotent order creation, server-side pricing, HMAC-SHA256 signed webhooks, duplicate-webhook safe crediting, lazy order expiry.
-- **Documents:** PDF upload validated by content (magic bytes + page count via pdfcpu), 10 MB / 200-page limits, owner-only access, streamed download.
-- **Stamping:** page + normalized position, signature-zone guard, PIN with lockout, `Idempotency-Key` required,
-  an atomic conditional update that lets only one concurrent request lock the document, stamped PDF stored with its SHA-256 fingerprint.
-- **Public verification:** `GET /v/{code}` page and `GET /api/v1/verify/{code}` JSON — minimal data, rate limited, unguessable 60-bit codes.
-- **Notifications:** payment, stamping and identity-review events, unread count, mark-all-read.
-- **Admin:** role stored in the database and re-checked on every request; dashboard stats, identity review (photos streamed
-  through the API, never public URLs), user search, **suspend / activate** (suspension revokes refresh tokens *and* any
-  access token still in flight via a Redis revocation list), paginated orders and stamping history.
-- **API docs:** OpenAPI 3.0.3 spec embedded with `go:embed`, Swagger UI bundled (no CDN), and a unit test that walks the chi
-  router and fails if any route is missing from the spec.
-- **Ops:** auto SQL migrations on start, correlation IDs, structured error envelope, `/healthz`, graceful shutdown, config validation outside `local`.
-
-## Tech stack
-
-| Concern | Choice |
+| Module | What it does |
 |---|---|
-| Language | Go 1.22+ |
-| HTTP router | [chi v5](https://github.com/go-chi/chi) |
-| Database | PostgreSQL 16 via [pgx v5](https://github.com/jackc/pgx) (raw SQL, no ORM) |
-| Cache / short-lived state | Redis 7 via go-redis v9 (OTP, attempt limits) |
-| Object storage | S3-compatible (MinIO locally) via minio-go v7 |
-| Auth | golang-jwt v5 (HS256), bcrypt |
-| PDF | [pdfcpu](https://github.com/pdfcpu/pdfcpu) (page count, image watermark) |
-| QR | skip2/go-qrcode |
-| Tests | Go `testing` + Python end-to-end suite (requests, PyMuPDF, OpenCV QR decoder) |
-| Containers | Docker, Docker Compose |
+| Auth | Register with phone + password, OTP verification, login with lockout, rotating refresh tokens, logout, password reset, transaction PIN |
+| Identity | KTP + selfie upload, automatic approval (mock e-KYC) or manual review by an admin with a rejection reason |
+| Wallet | Stamp credit balance, history; credits are reserved during stamping and either finalized or released |
+| Payment | Orders with server-side pricing, payment instructions, signed webhooks, lazy expiry, local payment simulator |
+| Documents | PDF upload with content validation, list, detail, download of the original or stamped file |
+| Stamping | Page + position, signature-zone guard, PIN, idempotent stamping, QR mark, SHA-256 fingerprint of the result |
+| Verification | Public page and JSON endpoint for a stamp code |
+| Notifications | Payment, stamping and identity-review events, unread count |
+| Admin | Dashboard, identity review, user search, suspend / activate, all orders and stampings |
+
+Rules the code guarantees (each one has an end-to-end check):
+
+- A failed stamping never consumes a credit, and a retried request never consumes two.
+- When several requests stamp the same document at once, exactly one succeeds.
+- Prices and amounts are never taken from the client.
+- A duplicate payment webhook credits the wallet once.
+- A user can only see their own documents, orders and stamps; other users' IDs return 404.
+- A stamp cannot cover the signature area of the page.
+- The QR in the downloaded PDF decodes to a verification page whose SHA-256 matches that file.
+- Suspending an account ends its access at once, including access tokens already issued.
+
+## Technology stack
+
+| Concern | Choice | Version |
+|---|---|---|
+| Language | Go | 1.22 |
+| HTTP router | chi | v5.0 |
+| Database | PostgreSQL, raw SQL through pgx (no ORM) | 16 / pgx v5.5 |
+| Cache, OTP, rate limits, token revocation | Redis via go-redis | 7 / v9.5 |
+| Object storage | S3-compatible (MinIO locally) via minio-go | v7.0 |
+| Auth | golang-jwt (HS256), bcrypt | v5.2 |
+| PDF | pdfcpu (page count, image overlay) | v0.8.0 |
+| QR | skip2/go-qrcode | — |
+| Migrations | Plain SQL files applied on startup | — |
+| API docs | Hand-written OpenAPI 3.0.3 + bundled Swagger UI at `/docs` | — |
+| Testing | Go `testing`; Python end-to-end suites (requests, PyMuPDF, OpenCV QR decoder) | — |
+| CI | GitHub Actions with Postgres and Redis service containers | — |
+| Containers | Docker multi-stage build, Docker Compose | — |
+
+Exact versions are pinned in `go.mod`.
 
 ## Architecture
 
-A **modular monolith**: one deployable binary, with domain modules that own their tables and talk to each other
-through Go interfaces and explicit function arguments — never through each other's tables.
-Cross-module consistency (e.g. "reserve credit **and** create the stamping request") is done in a single
-database transaction by passing a callback that runs inside the caller's `pgx.Tx`.
+A modular monolith: one binary, with modules that own their tables and call each other through Go interfaces and
+explicit arguments, never through each other's tables.
 
 ```mermaid
 flowchart LR
@@ -100,8 +115,18 @@ flowchart LR
     payment -.->|PaymentProcessor| psp
 ```
 
-Each module has a `handler.go` (HTTP: decode, validate, map errors) and a `repository.go` (SQL and transactions).
-External vendors sit behind interfaces in `internal/providers`, so a real vendor can replace a mock without touching business logic.
+Key decisions:
+
+- **Two files per module.** `handler.go` decodes and validates input and maps errors; `repository.go` holds the SQL and
+  transaction boundaries. Small modules do not need a separate service layer.
+- **Cross-module work in one transaction.** "Lock the document, reserve one credit and insert the stamping request"
+  runs in a single `pgx.Tx`; the wallet module exposes functions that take the caller's transaction.
+- **Vendors behind interfaces.** Storage, payment, identity and stamping live in `internal/providers` with mock
+  implementations, so a real vendor replaces a mock without touching business rules.
+- **Routes in one place.** `cmd/api/router.go` builds the whole router, so a unit test can walk it and compare every
+  route with the OpenAPI spec.
+- **One error shape.** Every failure is written by `apierror.Write` with a stable code, an Indonesian message for
+  users and the request's correlation ID. Unknown errors are logged and returned as a generic 500.
 
 ## Project structure
 
@@ -121,13 +146,15 @@ internal/
     stamping/         position, stamp, status, public code, public verify
     notification/     list, mark-all-read
   providers/          storage, PDF, stamping, payment, identity (interfaces + mocks)
-  webui/              embedded public verification page
+  revocation/         access-token revocation list (Redis)
+  webui/              OpenAPI spec, Swagger UI, public verification page (embedded)
 migrations/           SQL migrations (applied automatically)
+scripts/              run-e2e.sh (all suites, same as CI)
 tests/                end-to-end suites (Python)
-docs/interview/       interview preparation per module (Bahasa Indonesia)
+docs/                 tutorial.html, screenshots, interview notes (Bahasa Indonesia)
 ```
 
-## Database (ERD)
+## Database design
 
 ```mermaid
 erDiagram
@@ -221,18 +248,87 @@ erDiagram
     }
 ```
 
-`audit_logs` exists in the schema but is not written yet (see [CHECKLIST.md](CHECKLIST.md)).
+Design notes:
 
-## API reference
+- **UUID primary keys** (`gen_random_uuid()`): IDs are not guessable and do not reveal volume.
+- **Credits are integers with `CHECK (balance >= 0)` and `CHECK (reserved_balance >= 0)`.** Even a bug in application
+  code cannot make a balance negative.
+- **Every balance change is a row in `wallet_transactions`** (`purchase`, `reserve`, `finalize`, `release`), so the
+  history explains the balance.
+- **Unique keys carry business rules:** `orders.idempotency_key`, `stamping_requests.idempotency_key`,
+  `stamping_requests.public_code`, `sessions.refresh_token_hash`.
+- **Enums for statuses** (`user_status`, `order_status`, `document_status`, `stamping_status`, `verification_status`),
+  so an invalid status cannot be stored.
+- **Files live in object storage**; the database keeps the key and the SHA-256 of the stamped file.
+- `audit_logs` exists in the schema but is not written yet.
 
-Base path: `/api/v1`. Successful responses: `{"data": ...}`. Errors:
+## Getting started
 
-```json
-{ "error": { "code": "INSUFFICIENT_BALANCE", "message": "Saldo e-Meterai Anda tidak cukup",
-             "correlation_id": "…", "retryable": false } }
+### With Docker Compose (recommended)
+
+```bash
+docker compose up -d         # Postgres (host port 5433), Redis, MinIO
+go mod tidy                  # first time only: downloads modules, fills go.sum
+go run ./cmd/api             # applies migrations, creates the local admin, listens on :8080
+curl http://localhost:8080/healthz
 ```
 
-User-facing messages are in Bahasa Indonesia; codes are stable for clients.
+- API: <http://localhost:8080/api/v1>
+- Swagger UI: <http://localhost:8080/docs>
+- Local admin: `080000000000` / `admin12345` (override with `ADMIN_PHONE` / `ADMIN_PASSWORD`)
+
+Everything in containers, API included:
+
+```bash
+docker compose --profile app up -d --build
+```
+
+Manual identity review instead of automatic approval:
+
+```bash
+IDENTITY_AUTO_APPROVE=false go run ./cmd/api
+```
+
+To scan the QR from a phone, start the API with your laptop's LAN address:
+`PUBLIC_BASE_URL=http://192.168.x.x:8080`.
+
+Step-by-step guide in Bahasa Indonesia: [docs/panduan-menjalankan.md](docs/panduan-menjalankan.md).
+
+### Production build
+
+```bash
+make build                         # static binary in bin/api
+docker build -t meteraiku-api .    # minimal image, non-root user
+```
+
+Outside `ENVIRONMENT=local` the API refuses to start with development secrets, never returns OTP codes, disables the
+payment simulator and CORS, and requires an admin password of at least 12 characters.
+
+## Environment variables
+
+| Variable | Default | Notes |
+|---|---|---|
+| `ENVIRONMENT` | `local` | Outside `local`: OTP never returned to clients, dev payment simulation disabled, CORS off, strong `JWT_SECRET` and `PAYMENT_WEBHOOK_SECRET` required |
+| `PORT` | `8080` | |
+| `DATABASE_URL` | `postgres://postgres:postgres@localhost:5433/meteraiku?sslmode=disable` | Compose maps Postgres to host port 5433 |
+| `REDIS_URL` | `localhost:6379` | |
+| `JWT_SECRET` | dev value | ≥ 32 chars outside `local` |
+| `STORAGE_ENDPOINT` / `STORAGE_ACCESS_KEY` / `STORAGE_SECRET_KEY` / `STORAGE_USE_SSL` | MinIO defaults | |
+| `PUBLIC_BASE_URL` | `http://localhost:8080` | Embedded in QR codes; use your LAN IP to scan from a phone |
+| `PAYMENT_WEBHOOK_SECRET` | dev value | HMAC key for webhooks |
+| `MIGRATIONS_DIR` | `migrations` | Empty disables auto-migration |
+| `STAMPING_PROVIDER` | `mock` | `mock-fail` makes every stamping fail (local only) |
+| `IDENTITY_AUTO_APPROVE` | `true` | `false` sends every identity submission to the admin review queue |
+| `ADMIN_PHONE` / `ADMIN_PASSWORD` | `080000000000` / `admin12345` in `local` | Seeded admin account; password ≥ 12 chars required outside `local` |
+
+## API documentation
+
+The full contract is [`internal/webui/openapi.yaml`](internal/webui/openapi.yaml), served with Swagger UI at `/docs`.
+A unit test fails if a route is missing from it.
+
+<p align="center"><img src="docs/screenshots/swagger.jpg" width="760" alt="Swagger UI"></p>
+
+Base path `/api/v1`.
 
 ### Public
 
@@ -297,9 +393,78 @@ The local admin account is created on start from `ADMIN_PHONE` / `ADMIN_PASSWORD
 
 Every `/documents/{id}/…` and `/orders/{id}/…` route returns **404** for resources owned by another user, so their existence is not leaked.
 
-## Key flows
+Every `/documents/{id}/…` and `/orders/{id}/…` route returns **404** for resources owned by another user, so their
+existence is not leaked.
 
-### Registration and session
+### Response format
+
+```json
+{ "data": { "id": "…", "status": "completed" } }
+```
+
+```json
+{ "data": [], "meta": { "total": 42, "limit": 20, "offset": 0 } }
+```
+
+```json
+{
+  "error": {
+    "code": "INSUFFICIENT_BALANCE",
+    "message": "Saldo e-Meterai Anda tidak cukup",
+    "correlation_id": "0de601fc-611f-4e0c-8b18-a65325c3465b",
+    "retryable": false
+  }
+}
+```
+
+| Status | Code | When |
+|---|---|---|
+| 400 | `VALIDATION_ERROR`, `IDEMPOTENCY_KEY_REQUIRED`, `OTP_INVALID`, `OTP_EXPIRED`, `PIN_INCORRECT` | Bad input, missing header, wrong OTP or PIN |
+| 401 | `UNAUTHORIZED`, `SESSION_EXPIRED`, `INVALID_CREDENTIALS` | Missing, invalid, expired or revoked token; wrong login |
+| 402 | `INSUFFICIENT_BALANCE` | Not enough stamp credits |
+| 403 | `FORBIDDEN`, `IDENTITY_NOT_VERIFIED`, `PIN_NOT_SET`, `ACCOUNT_SUSPENDED` | Role or account state does not allow the action |
+| 404 | `NOT_FOUND` | Missing resource, or one owned by someone else |
+| 409 | `DOCUMENT_ALREADY_STAMPED`, `IDEMPOTENCY_KEY_REUSED`, `ORDER_NOT_PAYABLE`, `PHONE_ALREADY_REGISTERED`, `REVIEW_PENDING`, `ALREADY_VERIFIED`, `INVALID_STATE`, `CANNOT_SUSPEND_ADMIN` | Conflicts with the current state |
+| 413 / 415 / 422 | `FILE_TOO_LARGE`, `UNSUPPORTED_FORMAT`, `CORRUPT_PDF`, `TOO_MANY_PAGES`, `POSITION_OVERLAPS_SIGNATURE` | Upload or position rejected |
+| 423 | `ACCOUNT_LOCKED`, `PIN_LOCKED` | Too many failed attempts (15 minutes) |
+| 429 | `OTP_RATE_LIMITED`, `OTP_MAX_ATTEMPTS`, `RATE_LIMITED` | Rate limit exceeded |
+| 503 | `PROVIDER_UNAVAILABLE` | Stamping provider down; the credit is released |
+| 500 | `INTERNAL_ERROR` | Unexpected error (details only in logs) |
+
+### Example requests
+
+```bash
+BASE=http://localhost:8080/api/v1
+
+# Register, verify OTP (returned as dev_otp_code in local mode), log in
+OTP=$(curl -s -X POST $BASE/auth/register -H 'Content-Type: application/json' \
+  -d '{"phone_number":"081234567890","password":"Rahasia123!"}' | jq -r .data.dev_otp_code)
+curl -s -X POST $BASE/auth/otp/verify -H 'Content-Type: application/json' \
+  -d "{\"phone_number\":\"081234567890\",\"otp_code\":\"$OTP\"}"
+TOKEN=$(curl -s -X POST $BASE/auth/login -H 'Content-Type: application/json' \
+  -d '{"phone_number":"081234567890","password":"Rahasia123!"}' | jq -r .data.access_token)
+AUTH="Authorization: Bearer $TOKEN"
+
+# Identity (auto-approved in local mode) and PIN
+curl -s -X POST $BASE/identity/verify -H "$AUTH" -F ktp_image=@ktp.jpg -F selfie_image=@selfie.jpg
+curl -s -X POST $BASE/auth/pin/setup -H "$AUTH" -H 'Content-Type: application/json' -d '{"pin":"482916"}'
+
+# Buy 5 credits and simulate the payment
+ORDER=$(curl -s -X POST $BASE/orders -H "$AUTH" -H "Idempotency-Key: $(uuidgen)" \
+  -H 'Content-Type: application/json' -d '{"quantity":5}' | jq -r .data.id)
+curl -s -X POST $BASE/orders/$ORDER/pay -H "$AUTH" -H 'Content-Type: application/json' -d '{"payment_method":"qris"}'
+curl -s -X POST $BASE/orders/$ORDER/dev-simulate-payment -H "$AUTH" -H 'Content-Type: application/json' -d '{"result":"success"}'
+
+# Upload, position, stamp, download
+DOC=$(curl -s -X POST $BASE/documents -H "$AUTH" -F file=@kontrak.pdf | jq -r .data.id)
+POS=$(curl -s -X POST $BASE/documents/$DOC/stamp-position -H "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"page_number":1,"x":0.08,"y":0.55,"width":0.22,"height":0.19}' | jq -r .data.stamp_position_id)
+curl -s -X POST $BASE/documents/$DOC/stamp -H "$AUTH" -H "Idempotency-Key: $(uuidgen)" \
+  -H 'Content-Type: application/json' -d "{\"stamp_position_id\":\"$POS\",\"pin\":\"482916\"}" | jq .data
+curl -s "$BASE/documents/$DOC/file?variant=stamped" -H "$AUTH" -o kontrak-bermeterai.pdf
+```
+
+## Authentication flow
 
 ```mermaid
 sequenceDiagram
@@ -318,7 +483,27 @@ sequenceDiagram
     Note over A,API: on 401 the app calls /auth/refresh once;<br/>the old refresh token is revoked in the same tx
 ```
 
-### Purchase and payment
+- The **access token** is a JWT (HS256, `typ=access`, 15 minutes). The algorithm is pinned; `alg: none` and refresh
+  tokens are rejected.
+- The **refresh token** is random and opaque. Only its SHA-256 is stored, and every refresh rotates it in the same
+  transaction that revokes the old one.
+- Login and PIN lock for 15 minutes after 5 failures; the error for an unknown phone and a wrong password is the same.
+- **Suspension** deletes the user's sessions and writes `revoked:user:{id}` to Redis with a TTL longer than the access
+  token's lifetime. The auth middleware rejects tokens issued before that moment. Activation removes the key.
+- Password reset revokes every session.
+
+## Purchase and payment flow
+
+```mermaid
+stateDiagram-v2
+  [*] --> created: POST /orders
+  created --> pending: POST /orders/{id}/pay
+  pending --> success: signed webhook (credits added)
+  pending --> failed: webhook
+  created --> expired: 1 hour, checked on access
+  pending --> expired: 1 hour, checked on access
+  success --> [*]
+```
 
 ```mermaid
 sequenceDiagram
@@ -338,7 +523,23 @@ sequenceDiagram
 A second success webhook for the same order is a no-op; an already-paid order cannot be paid again.
 A late success webhook after a `failed`/`expired` status is still honoured — the money did arrive.
 
-### Stamping
+- `POST /orders` requires `Idempotency-Key`; repeating it returns the same order. The price is computed by the server.
+- The webhook is verified with `X-Signature = hex(HMAC-SHA256(body))`. The order row is locked `FOR UPDATE`; a second
+  success webhook is a no-op, so credits are added exactly once.
+- A late success after `failed` or `expired` is still honoured: the money did arrive.
+- `POST /orders/{id}/dev-simulate-payment` exists only when `ENVIRONMENT=local`.
+
+## Stamping flow
+
+```mermaid
+stateDiagram-v2
+  [*] --> uploaded
+  uploaded --> stamping_in_progress: lock + reserve 1 credit
+  stamping_in_progress --> completed: provider ok → finalize credit
+  stamping_in_progress --> failed: provider error → release credit
+  failed --> stamping_in_progress: retry
+  completed --> [*]
+```
 
 ```mermaid
 sequenceDiagram
@@ -364,102 +565,100 @@ sequenceDiagram
 Everything that can fail cheaply happens **before** the reservation, so a rejected request never touches the balance.
 After the reservation, every failure path releases the credit, using a context detached from the client connection.
 
-### Public verification
+- Everything that can fail cheaply (ownership, idempotency key, identity, PIN, position) is checked **before** the
+  reservation, so a rejected request never touches the balance.
+- The document is locked with a conditional `UPDATE … WHERE status NOT IN ('stamping_in_progress','completed')`;
+  concurrent requests that lose get `409 DOCUMENT_ALREADY_STAMPED`.
+- After the reservation, every failure path releases the credit using a context detached from the client connection,
+  so a closed browser tab cannot leave a credit stuck in `reserved`.
+- Repeating an `Idempotency-Key` returns the stored result; reusing it for another document is `409 IDEMPOTENCY_KEY_REUSED`.
+
+## Public verification
 
 Scanning the QR opens `{PUBLIC_BASE_URL}/v/{code}`. The page calls `GET /api/v1/verify/{code}` and shows the stamping
-time, page, masked file name and SHA-256 of the stamped file. Anyone holding the PDF can hash it and compare.
-Unknown, malformed and failed codes all return the same 404.
+time, page, masked file name and the SHA-256 of the stamped file. Anyone holding the PDF can hash it and compare.
 
-## Configuration
+- Codes are `MKU-XXXX-XXXX-XXXX`: random characters from an alphabet without look-alikes (no 0/O, 1/I/L).
+- Unknown, malformed and failed codes all return the same 404, and the endpoint is rate limited.
 
-All settings come from environment variables; defaults match `docker-compose.yml`. See [.env.example](.env.example).
+## Admin
 
-| Variable | Default | Notes |
-|---|---|---|
-| `ENVIRONMENT` | `local` | Outside `local`: OTP never returned to clients, dev payment simulation disabled, CORS off, strong `JWT_SECRET` and `PAYMENT_WEBHOOK_SECRET` required |
-| `PORT` | `8080` | |
-| `DATABASE_URL` | `postgres://postgres:postgres@localhost:5433/meteraiku?sslmode=disable` | Compose maps Postgres to host port 5433 |
-| `REDIS_URL` | `localhost:6379` | |
-| `JWT_SECRET` | dev value | ≥ 32 chars outside `local` |
-| `STORAGE_ENDPOINT` / `STORAGE_ACCESS_KEY` / `STORAGE_SECRET_KEY` / `STORAGE_USE_SSL` | MinIO defaults | |
-| `PUBLIC_BASE_URL` | `http://localhost:8080` | Embedded in QR codes; use your LAN IP to scan from a phone |
-| `PAYMENT_WEBHOOK_SECRET` | dev value | HMAC key for webhooks |
-| `MIGRATIONS_DIR` | `migrations` | Empty disables auto-migration |
-| `STAMPING_PROVIDER` | `mock` | `mock-fail` makes every stamping fail (local only) |
-| `IDENTITY_AUTO_APPROVE` | `true` | `false` sends every identity submission to the admin review queue |
-| `ADMIN_PHONE` / `ADMIN_PASSWORD` | `080000000000` / `admin12345` in `local` | Seeded admin account; password ≥ 12 chars required outside `local` |
+<p align="center"><img src="docs/screenshots/admin-dasbor.jpg" width="760" alt="Dasbor admin"></p>
 
-## Running locally
+- The role is stored in `users.role` and checked on **every** admin request (`RequireAdmin` → 403), so revoking it takes
+  effect immediately.
+- Identity photos are streamed through the API with the admin's token, never exposed as public URLs.
+- List endpoints cap `limit` at 100 and reject unknown status filters with 400.
+- Admins cannot be suspended, so the system cannot lose its last admin by accident.
 
-Requirements: Go 1.22+, Docker.
-
-```bash
-docker compose up -d        # Postgres (host :5433), Redis, MinIO
-go mod tidy                 # first run only
-go run ./cmd/api            # migrations run automatically
-curl localhost:8080/healthz # → ok
-```
-
-Everything in containers:
-
-```bash
-docker compose --profile app up -d --build
-```
-
-Panduan langkah demi langkah dalam Bahasa Indonesia: [docs/panduan-menjalankan.md](docs/panduan-menjalankan.md).
+The admin UI is in [meteraiku-web](https://github.com/aulansah/meteraiku-web).
 
 ## Testing
 
 ```bash
-go test ./...                                   # unit tests (incl. route ↔ OpenAPI coverage, JWT + revocation)
-STAMP_TEST_PDF=sample.pdf go test ./internal/providers/   # stamps a real PDF
-
-make e2e-deps                                   # requests, pymupdf, opencv, openapi-spec-validator
-python tests/e2e.py                             # against a running API in local mode
-make e2e-all                                    # builds, then runs every suite against fresh API processes (same as CI)
+go test ./...          # unit tests, no external services
+make e2e-deps          # requests, pymupdf, opencv, openapi-spec-validator
+make e2e-all           # builds, then runs every end-to-end suite against fresh API processes (same as CI)
 ```
 
-`tests/e2e.py` runs 98 checks end to end: registration and OTP, sessions and refresh rotation, identity and PIN,
-document validation, signature-zone guard, insufficient balance, idempotent orders, signed and duplicate webhooks,
-stamping with idempotency, **decoding the QR from the rendered stamped PDF**, verification and SHA-256 match,
-four concurrent stamping requests (exactly one wins), cross-user isolation on every route, notifications,
-history consistency, PIN and login lockouts, logout and password reset.
-
-`tests/e2e_admin.py` (45 checks, `IDENTITY_AUTO_APPROVE=false`) covers role checks, upload validation, the review queue,
-reject → resubmit → approve, notifications, stats, pagination limits, and suspension: the user's existing access token is
-rejected immediately, refresh fails, login returns `ACCOUNT_SUSPENDED`, and activation restores access.
-
-`tests/e2e_failure.py` covers provider failure: credit is released, the document can be stamped again.
-
-The browser flow (user + admin, Playwright) lives in `meteraiku-web/tests/e2e_web.py`.
-
-## Mock providers and limitations
-
-| Area | Now | Needed for production |
+| Layer | Location | What is covered |
 |---|---|---|
-| Stamping | `MockStampingProvider` embeds a MeteraiKu QR mark. **Not an official e-Meterai** | PERURI-licensed distributor integration |
-| Payment | Fake instructions; real HMAC webhook verification | Payment gateway |
-| Identity | Auto-approve, or manual admin review | e-KYC provider (Dukcapil-backed) |
-| OTP delivery | Returned in response (`local`) or logged | SMS gateway |
+| Unit | `cmd/api` | Every chi route appears in `openapi.yaml` |
+| Unit | `internal/middleware` | JWT: expiry, wrong type, `alg: none`, revoked tokens, tokens issued after revocation |
+| Unit | `internal/modules/stamping` | Public code format, masked file names |
+| Unit | `internal/providers` | Stamping a real PDF, page validation, payment webhook signature |
+| End-to-end | `tests/e2e.py` (98 checks) | Full user journey against the real API, Postgres, Redis and S3 |
+| End-to-end | `tests/e2e_admin.py` (45 checks) | Roles, review queue, reject → resubmit → approve, stats, suspension |
+| End-to-end | `tests/e2e_failure.py` (11 checks) | Provider failure releases the credit; the document can be stamped again |
+| Browser | `meteraiku-web/tests/e2e_web.py` | User and admin journeys in Chromium (Playwright) |
 
-Other known gaps: asynchronous stamping providers are handled only up to `processing` (no result webhook yet);
-the signature zone is a fixed bottom-right area; the public verification rate limit is in memory per process;
-`audit_logs` is not written yet. Full list in [CHECKLIST.md](CHECKLIST.md).
+Checks worth reading first:
+
+- **Four concurrent stamping requests** on one document: exactly one succeeds, one credit is used.
+- **QR decoded from the rendered PDF** (OpenCV) and its SHA-256 compared with the verification record.
+- **Duplicate and forged webhooks**: credits added once; a bad signature is rejected.
+- **Cross-user isolation** on every document and order route.
+- **Suspension**: an access token issued before suspension is rejected on the very next request.
 
 ## CI
 
-GitHub Actions (`.github/workflows/ci.yml`) on every push and PR to `master`, `qa` and `dev`:
+GitHub Actions (`.github/workflows/ci.yml`) on every push and pull request to `master`, `qa` and `dev`:
 
-1. **build** — `gofmt` check, `go vet`, `go test -race`, `go build`
+1. **build** — `gofmt`, `go vet`, `go test -race`, `go build`
 2. **openapi** — `openapi-spec-validator internal/webui/openapi.yaml`
-3. **e2e** — Postgres 16 and Redis 7 service containers plus an S3-compatible server (moto), then
-   `scripts/run-e2e.sh` runs the happy-path, admin and failure suites against freshly started API processes
+3. **e2e** — Postgres 16 and Redis 7 service containers plus an S3-compatible server, then `scripts/run-e2e.sh` runs the
+   happy-path, admin and failure suites
 
 ## Git workflow
 
-- `master` — releases, tagged (`v0.1.0` core API, `v0.2.0` admin + Swagger + CI); `qa` — testing; `dev` — integration.
-- One feature per `feature/<name>` branch from `dev`, merged back with `--no-ff`.
-- Promotion: `dev` → `qa` → `master`, then an annotated tag `vX.Y.Z`.
-- Commits follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat(stamping): …`, `fix(payment): …`, `docs: …`).
+- `master` — releases, tagged (`v0.1.0` core API, `v0.2.0` admin, Swagger and CI). `qa` — testing. `dev` — integration.
+- One `feature/<name>` branch per feature, created from `dev` and merged back with `--no-ff`:
+  `feature/authentication`, `feature/identity-verification`, `feature/wallet`, `feature/payment`,
+  `feature/document-management`, `feature/stamping`, `feature/qr-verification`, `feature/admin`,
+  `feature/swagger-docs`, `feature/session-revocation`, `feature/ci`, …
+- Promotion `dev → qa → master`, then an annotated tag `vX.Y.Z`.
+- Commits follow [Conventional Commits](https://www.conventionalcommits.org):
+
+```
+feat(stamping): reserve credit and lock document in one transaction
+feat(auth): revoke outstanding access tokens when an account is suspended
+fix(payment): credit the wallet once for duplicate webhooks
+test(e2e): assert suspended user's access token is rejected immediately
+docs: document master, qa and dev branch flow
+```
 
 Interview notes per module (Bahasa Indonesia): [docs/interview](docs/interview).
+
+## Known limitations
+
+Deliberate scope cuts, and what a next iteration would add:
+
+- **Mock providers.** Stamping embeds a MeteraiKu QR mark (not an official e-Meterai); payment instructions are fake
+  (webhook verification is real); identity is auto-approved or reviewed by an admin; OTP is returned in `local` instead
+  of being sent by SMS.
+- **Asynchronous stamping providers** are handled only up to `processing`; there is no result webhook yet.
+- **Expired orders are detected lazily** when accessed. A background worker would expire them on time.
+- **The signature zone is a fixed bottom-right area.** Detecting real signature fields would be more precise.
+- **The public verification rate limit is in memory** per process; behind several instances it should move to Redis.
+- **`audit_logs` is not written yet**, and admin actions have no audit trail.
+- **One admin role.** Separate reviewer and super-admin roles, plus 2FA for admins, would be next.
